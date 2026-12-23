@@ -150,6 +150,12 @@ body:not(.nopost) .logo-title img{display:block;width:min(560px,82vw);height:aut
 .stat b{font-family:'Orbitron';font-weight:900;font-size:clamp(16px,2.4vw,24px);line-height:1.1}
 .icon-btn{pointer-events:auto;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(10px);color:#fff;font-size:14px;font-weight:900;cursor:pointer;flex:none}
 .hud-center{position:absolute;left:50%;top:calc(14px + var(--st));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;width:min(340px,50vw)}
+#countdown small{position:absolute;top:27%;left:0;right:0;text-align:center;font:700 clamp(13px,2.2vw,18px) 'Orbitron',sans-serif;letter-spacing:.16em;color:#cde;text-shadow:0 0 10px #000;opacity:0}
+#countdown small b{color:#ff2bd6}body.cd #countdown small{opacity:1}
+#carpop{position:fixed;z-index:21;pointer-events:none;transform:translate(-50%,-100%)}
+#carpop div{text-align:center;white-space:nowrap;font:900 clamp(12px,1.7vw,16px) 'Orbitron',sans-serif;letter-spacing:.05em;text-shadow:0 0 6px #000,0 1px 3px #000;animation:carpop .85s ease-out forwards}
+#carpop small{display:block;font-size:.78em;color:#fff}
+@keyframes carpop{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.12)}25%{transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-22px)}}
 .combo{display:flex;flex-direction:column;align-items:center;opacity:0;transform:scale(.8);transition:opacity .2s,transform .2s}
 .combo.on{opacity:1;transform:scale(1)}
 .combo-x{font-family:'Orbitron';font-weight:900;font-size:clamp(26px,4vw,40px);color:var(--cyan);text-shadow:0 0 14px var(--cyan);line-height:1}
@@ -170,9 +176,9 @@ body:not(.nopost) .logo-title img{display:block;width:min(560px,82vw);height:aut
 .speed-row #h-speed{font-family:'Orbitron';font-weight:900;font-style:italic;font-size:clamp(36px,5vw,52px);line-height:.9;text-shadow:0 0 12px rgba(255,255,255,.6);min-width:3ch;text-align:right}
 .speed-row small{font-weight:700;color:#aab;letter-spacing:.1em;margin-bottom:4px}
 .gear{font-family:'Orbitron';font-weight:900;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:2px 8px;margin-left:6px;margin-bottom:6px;color:var(--cyan)}
-.nitro{width:100%;height:10px;border-radius:5px;background:#0b0f1d;border:1px solid #2a3350;overflow:hidden;margin-top:8px}
-.nitro i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#0077ff,var(--cyan),#fff);box-shadow:0 0 10px var(--cyan)}
-.nitro.low i{background:linear-gradient(90deg,#334,#557)}
+.nitro:not(body){width:100%;height:10px;border-radius:5px;background:#0b0f1d;border:1px solid #2a3350;overflow:hidden;margin-top:8px}
+.nitro:not(body) i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#0077ff,var(--cyan),#fff);box-shadow:0 0 10px var(--cyan)}
+.nitro:not(body).low i{background:linear-gradient(90deg,#334,#557)}
 .dist-row{display:flex;justify-content:space-between;width:100%;margin-top:6px;font-size:11px;font-weight:700;letter-spacing:.14em;color:#aab}
 #countdown{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:25;pointer-events:none}
 #countdown span{font-family:'Orbitron';font-weight:900;font-style:italic;font-size:clamp(90px,18vw,200px);color:#fff;text-shadow:0 0 30px var(--cyan),0 0 80px var(--cyan)}
@@ -992,7 +998,7 @@ body.pit-brake .tbtn.brake{border-color:#3dff8a;color:#fff;box-shadow:0 0 26px r
     </div>
   </div>
 </div>
-<div id="countdown"><span id="cd-text"></span></div>
+<div id="countdown"><span id="cd-text"></span><small>NITRO ON <b>GO!</b></small></div>
 
 <dialog id="friends-dialog" class="friend-modal" aria-labelledby="friends-title">
   <h2 id="friends-title">FRIENDS & RIVALS</h2>
@@ -1148,15 +1154,15 @@ body.pit-brake .tbtn.brake{border-color:#3dff8a;color:#fff;box-shadow:0 0 26px r
     // file:// or no streaming support: plain script tag, bar creeps until the game reports in
     setPct(10, 'LOADING THE CITY…');
     var p = 10, iv = setInterval(function () { p += (84 - p) * 0.04; setPct(p); if (!boot.isConnected || p > 83) clearInterval(iv); }, 120);
-    var s = document.createElement('script'); s.src = 'game.js?v=ff4f465fd3'; s.onerror = fail; document.body.appendChild(s);
+    var s = document.createElement('script'); s.src = 'game.js?v=0691feb11a'; s.onerror = fail; document.body.appendChild(s);
   }
   function fail() {
     nextStatus = null; $('ld-status').textContent = 'COULD NOT LOAD';
     var e = document.createElement('div'); e.className = 'ld-err'; e.textContent = 'Check your connection and reload the page.'; boot.appendChild(e);
   }
   if (location.protocol === 'file:' || !window.fetch || !window.ReadableStream || !window.TextDecoder) { fallback(); return; }
-  var TOTAL = 11156546;
-  fetch('game.js?v=ff4f465fd3').then(function (r) {
+  var TOTAL = 11167320;
+  fetch('game.js?v=0691feb11a').then(function (r) {
     if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
     var reader = r.body.getReader(), dec = new TextDecoder(), parts = [], got = 0;
     function pump() {

@@ -4512,7 +4512,9 @@ const AudioSys = {
     this.echoFb = ctx.createGain(); this.echoFb.gain.value = 0.38;
     this.echoOut = ctx.createGain(); this.echoOut.gain.value = 0;
     this.sfxBus.connect(this.echo); this.echo.connect(this.echoFb); this.echoFb.connect(this.echo); this.echo.connect(this.echoOut); this.echoOut.connect(this.master);
-    this.musicBus = ctx.createGain(); this.musicBus.gain.value = 0; this.musicBus.connect(this.master);
+    this.musicBus = ctx.createGain(); this.musicBus.gain.value = 0;
+    this.musicLP = ctx.createBiquadFilter(); this.musicLP.type = 'lowpass'; this.musicLP.frequency.value = 20000; this.musicLP.Q.value = 0.4;
+    this.duckG = ctx.createGain(); this.musicBus.connect(this.musicLP); this.musicLP.connect(this.duckG); this.duckG.connect(this.master);
     const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     this.noiseBuf = buf;
@@ -4529,6 +4531,19 @@ const AudioSys = {
     this.sfxBus.gain.setTargetAtTime(save.settings.sfx ? 1 : 0, t, 0.03);
     this.musicBus.gain.setTargetAtTime(save.settings.music ? (state === 'paused' ? 0.12 : 0.42) : 0, t, 0.15);
   },
+  out(g, pan) { // al bus de efectos, a un lado si hace falta
+    pan = pan || this.panNow;
+    if (!pan || !this.ctx.createStereoPanner) { g.connect(this.sfxBus); return; }
+    const p = this.ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(this.sfxBus);
+  },
+  duckT: 0,
+  duck(k) { this.duckT = Math.max(this.duckT, performance.now() + 250 + 650 * k); this.duckK = k; },
+  mix(combo, nitro) { // la música se abre con el combo y el nitro, y se hunde en los golpes
+    if (!this.ready) return;
+    const t = this.ctx.currentTime, d = performance.now() < this.duckT, play = state === 'playing';
+    this.duckG.gain.setTargetAtTime(d ? 1 - 0.75 * this.duckK : play ? 0.88 + 0.27 * combo + (nitro ? 0.08 : 0) : 1, t, d ? 0.02 : 0.25);
+    this.musicLP.frequency.setTargetAtTime(d ? 900 : play ? 11000 + 9000 * Math.max(combo, nitro ? 1 : 0) : 20000, t, d ? 0.02 : 0.3);
+  },
   tone(freq, dur, o = {}) {
     if (!this.ready) return;
     const ctx = this.ctx, t = ctx.currentTime + (o.delay || 0);
@@ -4539,7 +4554,7 @@ const AudioSys = {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(o.vol || 0.15, t + (o.attack || 0.005));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(g); g.connect(o.bus || this.sfxBus);
+    osc.connect(g); if (o.bus) g.connect(o.bus); else this.out(g, o.pan);
     osc.start(t); osc.stop(t + dur + 0.05);
   },
   noise(dur, o = {}) {
@@ -4553,7 +4568,7 @@ const AudioSys = {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(o.vol || 0.2, t + (o.attack || 0.005));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f); f.connect(g); g.connect(o.bus || this.sfxBus);
+    src.connect(f); f.connect(g); if (o.bus) g.connect(o.bus); else this.out(g, o.pan);
     src.start(t, Math.random() * 1.5); src.stop(t + dur + 0.05);
   },
   // Real recorded-style samples (AI generated), decoded once
@@ -4579,7 +4594,7 @@ const AudioSys = {
     if (!this.ready || !b) return false;
     const s = this.ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = o.rate || 1;
     const g = this.ctx.createGain(); g.gain.value = o.vol == null ? 0.8 : o.vol;
-    s.connect(g); g.connect(this.sfxBus); s.start(this.ctx.currentTime + (o.delay || 0));
+    s.connect(g); this.out(g, o.pan); s.start(this.ctx.currentTime + (o.delay || 0));
     return true;
   },
   sfx(name, arg) {
@@ -4588,7 +4603,7 @@ const AudioSys = {
     switch (name) {
       case 'coin': if (P('coin', { vol: 0.55, rate: rand(0.96, 1.08) })) return; break;
       case 'crash': if (P('crash', { vol: 1 })) { this.tone(90, 0.7, { type: 'sine', vol: 0.35, to: 30 }); return; } break;
-      case 'nitro': if (P('nitro', { vol: 0.75 })) return; break;
+      case 'nitro': this.noise(0.1, { vol: 0.14, freq: 500, to: 3200, q: 2 }); this.tone(95, 0.5, { type: 'sine', vol: 0.32, to: 36, delay: 0.09 }); if (P('nitro', { vol: 0.8, delay: 0.08 })) return; break;
       case 'near': if (P('passby', { vol: 0.7, rate: 1 + Math.min(arg || 1, 8) * 0.03 })) { this.tone(520 + (arg || 1) * 70, 0.22, { type: 'triangle', vol: 0.07, to: (520 + (arg || 1) * 70) * 1.5 }); return; } break;
       case 'edge': if (P('passby', { vol: 0.9, rate: 0.82 })) { [880, 1175, 1568].forEach((f, i) => this.tone(f, 0.22, { type: 'triangle', vol: 0.07, delay: 0.05 + i * 0.05 })); return; } break;
       case 'cone': if (P('cone', { vol: 0.8, rate: rand(0.9, 1.1) })) return; break;
@@ -6588,7 +6603,7 @@ function hitVehicle(v) {
     player.shield = false; player.invuln = 1.2;
     knockVehicle(v, dir); AudioSys.sfx('shield'); flash('#00f0ff'); buzz(60);
     burst(v.x, 1, v.z, 34, { color: [0, 0.9, 1], speed: 12, up: 8, life: 0.7, size: 0.8, spread: 1, grav: 8 });
-    shake = 0.7; toast('SHIELD SAVED YOU', '', '#00f0ff');
+    shake = 0.35; Feel.hit(0.7, -dir, 0.5); toast('SHIELD SAVED YOU', '', '#00f0ff');
     player.speed *= 0.8;
     return;
   }
@@ -6602,7 +6617,7 @@ function crash(v, dir) {
   burst(player.x + dir, 1, -1, 60, { colors: [[1, 0.8, 0.3], [1, 0.5, 0.1], [1, 1, 0.7]], speed: 16, up: 10, life: 0.9, size: 0.6, spread: 0.6, grav: 14 });
   burst(player.x + dir, 1, -1, 18, { colors: [[1, 0.45, 0.1], [1, 0.25, 0.05]], speed: 4, up: 3, life: 0.7, size: 3.2, spread: 0.8, grow: 2 });
   burst(player.x, 1, 0, 22, { colors: [[0.18, 0.18, 0.2], [0.3, 0.3, 0.32]], speed: 3, up: 3, life: 2, size: 2.2, spread: 1, grow: 2.5, add: false, drag: 0.8 });
-  shake = 1.3;
+  shake = 0.7;
   document.body.classList.remove('nitro');
 }
 
@@ -6741,7 +6756,7 @@ function updatePlayer(dt) {
   if (Math.abs(player.x) > X_LIMIT) {
     const s = Math.sign(player.x), imp = Math.max(0, s * (player.vx + cf)); player.x = s * X_LIMIT; player.wall = true;
     if (s * player.vx > 0) player.vx = -s * Math.min(6, imp * 0.38);
-    if (imp > 4 && player.wallT > 0.35) { player.speed = Math.max(15, player.speed - imp * 0.45 / P.mass); shake = Math.max(shake, Math.min(0.6, 0.1 + imp * 0.035)); buzz(20); }
+    if (imp > 4 && player.wallT > 0.35) { player.speed = Math.max(15, player.speed - imp * 0.45 / P.mass); shake = Math.max(shake, Math.min(0.25, imp * 0.015)); Feel.hit(clamp((imp - 4) / 14, 0, 0.6), -s, 0); buzz(15 + imp * 3); if (Quality.level < 4) burst(player.x + s, 0.6, -0.6, 6 + (imp | 0), { colors: [[1, 0.8, 0.35], [1, 0.5, 0.15]], speed: 9, up: 3, life: 0.4, size: 0.28, spread: 0.3, grav: 14 }); }
     player.wallT = 0;
   }
   if (player.wall) {
@@ -7001,7 +7016,7 @@ function flash(color) {
 function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id));
   const inGame = ['countdown', 'playing', 'crashing', 'paused'].includes(state);
-  $('hud').classList.toggle('show', inGame || state === 'gameover');
+  $('hud').classList.toggle('show', inGame || state === 'gameover'); document.body.classList.toggle('cd', state === 'countdown');
   $('touch').classList.toggle('show', IS_TOUCH && (state === 'playing' || state === 'countdown'));
   $('profile').style.display = id === 'menu' ? 'flex' : 'none';
 }
@@ -7515,6 +7530,7 @@ function update(realDt) {
   let dt = realDt;
   if (state === 'paused') dt = 0;
   if (state === 'crashing') { crashT += realDt; dt = realDt * (crashT < 0.7 ? 0.3 : 1); }
+  if (Feel.freeze > 0 && state !== 'paused') { Feel.freeze -= realDt; dt *= 0.04; }
   if (slowmo > 0 && state !== 'paused') { slowmo -= realDt; if (state === 'playing') dt *= 0.35; }
   if (window.__nsTimeScale != null) dt *= window.__nsTimeScale;   // solo para pruebas: ver animaciones a cámara lenta
   simTime += dt;
@@ -7527,7 +7543,7 @@ function update(realDt) {
     if (state === 'garage') { if (garageSaved == null) garageSaved = cycle; cycle = 0.78; }
     else { if (garageSaved != null) { cycle = garageSaved; garageSaved = null; } cycle = (cycle + dt / CYCLE_SECONDS) % 1; }
   } else if (state === 'countdown') {
-    countdown -= dt;
+    Feel.countdown(); countdown -= dt;
     const now = Math.ceil(countdown);
     if (hudCache.cd !== now) {
       hudCache.cd = now;
@@ -9351,7 +9367,7 @@ function raceContact(r, dx, dz) {
   if (player.shield) {
     player.shield = false; player.invuln = 1.2; r.stun = 2.6; r.spd *= 0.5;
     r.chg = { from: r.x, to: LANES[r.lane = clamp(r.lane - dir, 0, 3)], t: 0 };
-    AudioSys.sfx('shield'); flash('#00f0ff'); buzz(60); shake = 0.6; toast('SHIELD BUMP', r.name + ' spun out', '#00f0ff');
+    AudioSys.sfx('shield'); flash('#00f0ff'); buzz(60); shake = 0.3; Feel.hit(0.6, dir, 0); toast('SHIELD BUMP', r.name + ' spun out', '#00f0ff');
     return;
   }
   const endOn = dz > (m.halfL + P_HL) * 0.55;
@@ -9365,8 +9381,8 @@ function raceContact(r, dx, dz) {
   }
   player.invuln = 0.35; run.combo = 0;
   race.fuel = Math.max(0, race.fuel - FUEL.HIT); toast('BUMP', '-' + FUEL.HIT + '% FUEL', '#ff7a2f');
-  shake = Math.max(shake, 0.5); flash('#ff7a2f'); buzz([30, 20, 40]); AudioSys.sfx('cone');
-  burst(player.x - dir * 0.9, 0.7, endOn ? -2 : 0, 16, { color: [1, 0.75, 0.3], speed: 7, up: 3, life: 0.4, size: 0.4, spread: 0.5, grav: 10 });
+  shake = Math.max(shake, 0.15); Feel.hit(endOn ? 0.55 : 0.35, endOn ? 0 : dir, endOn ? (r.d > player_d() ? 1 : -1) : 0); buzz(endOn ? [45, 20, 45] : 35); AudioSys.sfx('cone');
+  burst(endOn ? (player.x + r.x) / 2 : player.x - dir * 0.95, 0.7, endOn ? (r.d > player_d() ? -P_HL : P_HL) : clamp(player_d() - r.d, -2, 2) / 2, endOn ? 26 : 16, { color: [1, 0.75, 0.3], speed: 7, up: 3, life: 0.4, size: 0.4, spread: 0.5, grav: 10 });
 }
 function updateRace(dt) {
   if (!race.active) return;
@@ -9493,7 +9509,7 @@ crash = function (v, dir) {
   if (!race.active) { _rcCrash(v, dir); return; }
   // en carrera un golpe fuerte no acaba la partida: trompo y pierdes velocidad
   player.speed *= 0.35; player.nitroOn = false; player.invuln = 1.4; run.combo = 0;
-  player.spin = -dir * 3; shake = 1; flash('#ff3b5c'); buzz([70, 40, 90]); AudioSys.sfx('crash');
+  player.spin = -dir * 3; shake = 0.5; flash('#ff3b5c'); buzz([70, 40, 90]); AudioSys.sfx('crash');
   burst(player.x + dir, 1, -1, 30, { colors: [[1, 0.8, 0.3], [1, 0.5, 0.1]], speed: 12, up: 8, life: 0.7, size: 0.5, spread: 0.6, grav: 14 });
   race.fuel = Math.max(0, race.fuel - FUEL.CRASH);
   toast('SPIN OUT', '-' + FUEL.CRASH + '% FUEL · rivals are passing you', '#ff3b5c');
@@ -9766,7 +9782,7 @@ function racePitPlayer(dt) {
     if (go || p.full > 0.6 || (auto && race.fuel >= 100)) {
       p.ph = 'out'; p.boost = go && FUEL.BANDS.some(([a, b]) => race.fuel >= a && race.fuel <= b);
       AudioSys.sfx(p.boost ? 'nitro' : 'beep', true);
-      if (p.boost) { player.speed = 16; player.nitro = Math.min(100, player.nitro + 35); buzz(30); }
+      if (p.boost) { player.speed = 16; Feel.punch(); player.nitro = Math.min(100, player.nitro + 35); buzz(30); }
       toast(p.boost ? 'PERFECT EXIT' : 'GO GO GO!', p.boost ? 'boost +35% nitro' : 'fuel ' + Math.round(race.fuel) + '%', p.boost ? '#ff2bd6' : '#3dff8a');
     }
   } else {
@@ -18983,6 +18999,134 @@ window.__nsPolish.race = race;
     set.visible = bg.visible = false; hid.forEach(o => { o.visible = true; });
   };
 }
+/* =====================================================================
+   SENSACIONES: impactos, nitro en tres golpes, salida perfecta, mezcla de sonido y avisos
+   ===================================================================== */
+const Feel = (() => {
+  const F = { freeze: 0, hits: 0, passes: 0, start: '' };
+  const kick = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, off = { x: 0, y: 0, z: 0, fov: 0 };
+  let lastHit = -9, nitroT = -1, endT = 9, wasOn = false, pz = 0, pf = 0, press = null, wasPress = false, startT = 0, passCd = 0;
+  const now = () => performance.now() / 1000, calm = () => save.settings.reducedMotion;
+  // k: 0 roce leve … 1 choque; (dx, dz): hacia dónde empuja el golpe
+  F.hit = (k, dx, dz) => {
+    F.hits++;
+    const v = 7 + 27 * k; kick.vx += dx * v; kick.vz += dz * v; kick.vy -= v * 0.35;
+    if (k >= 0.3 && now() - lastHit > 0.3) { F.freeze = 0.03 + 0.08 * k; lastHit = now(); } // sin encadenar congelaciones
+    if (k >= 0.3) AudioSys.duck(k);
+  };
+  F.punch = () => { nitroT = 0; endT = 9; };
+  // --- salida perfecta: pulsar NITRO justo en el GO ---
+  F.countdown = () => {
+    if (hudCache.cd === 3 && press === null && F.start !== 'armed') { F.start = 'armed'; wasPress = input.nitro; }
+    if (input.nitro && !wasPress && press === null) press = countdown;
+    wasPress = input.nitro;
+  };
+  const judge = dt => {
+    if (F.start !== 'armed') return;
+    startT += dt;
+    if (input.nitro && !wasPress && press === null) press = -startT;
+    wasPress = input.nitro;
+    if (press === null && startT < 0.3) return;
+    F.start = press === null ? 'none' : press > 0.35 ? 'early' : 'perfect';
+    if (F.start === 'perfect') { player.speed = Math.max(player.speed, race.active ? 14 : 24); // en la parrilla hay un coche delante
+      if (race.active) race.rivals.forEach(r => { const d = r.d - player_d(); if (d > 0 && d < 40 && Math.abs(r.x - player.x) < 2.4) r.spd = Math.max(r.spd, 30); }); // el de delante también arranca: da tiempo a esquivarlo
+      F.punch(); AudioSys.sfx('nitro'); buzz(60); toast('PERFECT START', 'nitro on GO', '#ff2bd6'); }
+    else if (F.start === 'early') toast('TOO EARLY', 'press NITRO on GO', '#9aa6c8');
+  };
+  F.reset = () => { F.start = ''; press = null; startT = 0; F.freeze = 0; nitroT = -1; endT = 9; Object.keys(kick).forEach(k => { kick[k] = 0; }); };
+  // --- coches que pasan: sonido a su lado, con el tono cayendo ---
+  const pass = (o, z, x, spd, big) => {
+    const was = o._fz; o._fz = z;
+    if (was == null || Math.abs(z - was) > 12 || was < 0 === z < 0 || passCd > 0 || Math.abs(x - player.x) > 9) return;
+    const rel = Math.abs(player.speed - spd); if (rel < 6) return;
+    F.passes++; passCd = 0.12;
+    const pan = clamp((x - player.x) / 5, -0.85, 0.85), v = clamp(rel / 45, 0.2, 1) * (1 - Math.abs(x - player.x) / 14);
+    AudioSys.noise(0.4, { vol: 0.16 * v, freq: big ? 700 : 1500, to: big ? 220 : 450, q: 0.9, attack: 0.05, pan });
+    AudioSys.tone(big ? 105 : 190, 0.38, { type: 'sawtooth', vol: 0.05 * v, to: big ? 62 : 115, attack: 0.05, pan });
+  };
+  F.passed = () => { passCd = 0.25; }; // el roce ya tiene su propio sonido
+  // --- mando: fuera de Spy Hunter (que tiene el suyo) solo se lee para conducir ---
+  let pad = {};
+  const readPad = () => {
+    const p = navigator.getGamepads ? [...navigator.getGamepads()].find(q => q && q.connected) : null;
+    const b = i => !!(p && p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.4)), ax = p ? p.axes[0] || 0 : 0;
+    const n = { left: ax < -0.35 || b(14), right: ax > 0.35 || b(15), brake: b(1) || b(6), nitro: b(0) || b(4) || b(7), pause: b(9) };
+    for (const k in n) if (n[k] !== !!pad[k]) { if (k !== 'pause') input[k] = n[k]; else if (n[k]) pauseGame(); } // solo los cambios: no pisa al teclado
+    pad = n;
+  };
+  F.tick = dt => {
+    if (!spy.mode && (state === 'playing' || state === 'countdown')) readPad();
+    passCd -= dt;
+    if (state === 'playing') {
+      judge(dt);
+      if (!spy.inAir) {
+        traffic.forEach(v => { if (!v.knock) pass(v, v.z, v.x, v.speed || 0, v.model.halfL > 3); });
+        if (race.active && !race.pit) race.rivals.forEach(r => { if (!r.ghost) pass(r, player_d() - r.d, r.x, r.spd, false); });
+      }
+    }
+    AudioSys.mix(state === 'playing' ? Math.min(1, (run.combo || 0) / 6) : 0, state === 'playing' && player.nitroOn);
+  };
+  // --- cámara: muelle direccional para los golpes y tres tiempos para el nitro ---
+  const _uc = updateCamera;
+  updateCamera = dt => {
+    camera.position.x -= off.x; camera.position.y -= off.y; camera.position.z -= off.z; camera.fov -= off.fov;
+    _uc(dt);
+    const h = Math.min(dt, 1 / 30);
+    for (const a of ['x', 'y', 'z']) { const v = 'v' + a; kick[v] += (-kick[a] * 420 - kick[v] * 17) * h; kick[a] = clamp(kick[a] + kick[v] * h, -0.9, 0.9); }
+    const on = state === 'playing' && player.nitroOn;
+    if (on && !wasOn && (nitroT < 0 || nitroT > 0.5)) F.punch();
+    if (!on && wasOn) endT = 0;
+    wasOn = on;
+    let z = 0, f = 0;
+    if (nitroT >= 0) {
+      nitroT += dt;
+      if (nitroT < 0.1) { z = -1.1; f = -6; }                                       // 1: carga, la cámara se encoge
+      else { const k = Math.exp(-(nitroT - 0.1) * 2.6); z = 3.4 * k; f = 8 * k; if (nitroT > 2.5) nitroT = -1; } // 2: tirón, el coche se escapa
+    }
+    if (endT < 0.6) { endT += dt; z -= 1.3 * Math.sin(Math.PI * Math.min(1, endT / 0.6)); } // 3: al soltar, la cámara lo alcanza
+    pz = damp(pz, z, nitroT >= 0 && nitroT < 0.1 ? 22 : 14, dt); pf = damp(pf, f, nitroT >= 0 && nitroT < 0.1 ? 22 : 14, dt);
+    const full = !calm() && state !== 'menu' && state !== 'garage' && state !== 'missions' && !spy.inAir, chase = full && !(spy.mode && spy.phase !== 'off');
+    off.x = full ? kick.x : 0; off.y = full ? kick.y : 0; off.z = (full ? kick.z : 0) + (chase ? pz : 0); off.fov = chase ? pf : 0;
+    camera.position.x += off.x; camera.position.y += off.y; camera.position.z += off.z;
+    camera.fov += off.fov; camera.updateProjectionMatrix();
+  };
+  // --- avisos: uno grande a la vez; lo pequeño, junto al coche ---
+  const BIG = 3, SKILL = 2, SMALL = 1, DUR = 1300;
+  const small = /^(NEAR MISS|ON THE EDGE|BUMP|SLIPSTREAM|CONES|DRIFT$|DRIFT LOST|GOOD STOP|AQUAPLANING|⛽ \+|👻 YOU PASSED|DODGED|CLEAN EXIT)/;
+  const big = /^(🚨|🚧|🚁|🔀|⛽ FUEL|⚠|💥|⚡|LOW FUEL|OUT OF FUEL|SPIN OUT|SHIELD|CHECKPOINT|ROADWORKS|BOSS|PIT LANE)/;
+  const pop = document.createElement('div'); pop.id = 'carpop'; document.body.appendChild(pop);
+  const v3 = new THREE.Vector3(), queue = [];
+  let cur = null, timer = 0, popT = 0;
+  const _toast = toast;
+  const put = m => {
+    $('toasts').textContent = ''; _toast(m.t, m.s, m.c); cur = m; m.at = now(); clearTimeout(timer);
+    timer = setTimeout(() => { cur = null; let n; while ((n = queue.shift())) if (now() - n.at < 3) { put(n); break; } }, DUR);
+  };
+  toast = (t, s, c) => {
+    if (state !== 'playing') { _toast(t, s, c); return; }
+    const m = { t, s, c, at: now(), p: small.test(t) ? SMALL : big.test(t) ? BIG : SKILL };
+    if (m.p === SMALL && !spy.inAir && playerModel) {
+      camera.updateMatrixWorld(); v3.set(player.x, 2.5, 0).project(camera);
+      const el = document.createElement('div'); el.style.color = c; el.innerHTML = t + (s ? `<small>${s}</small>` : '');
+      pop.style.left = clamp((v3.x * 0.5 + 0.5) * innerWidth, 100, innerWidth - 100) + 'px'; pop.style.top = clamp((0.5 - v3.y * 0.5) * innerHeight, 150, innerHeight - 160) + 'px';
+      pop.replaceChildren(el); clearTimeout(popT); popT = setTimeout(() => el.remove(), 850); return;
+    }
+    if (!cur || m.p > cur.p) { put(m); return; }
+    if (queue.length < 2) queue.push(m); else if (m.p === BIG) queue[queue.findIndex(q => q.p < BIG) < 0 ? 1 : queue.findIndex(q => q.p < BIG)] = m;
+  };
+  F.view = () => ({ off: { ...off }, nitroT, queue: queue.length, cur: cur && cur.t, duck: AudioSys.ready && AudioSys.duckG ? AudioSys.duckG.gain.value : null, lp: AudioSys.musicLP ? AudioSys.musicLP.frequency.value : null });
+  return F;
+})();
+{
+  const _sr = startRun; startRun = function () { Feel.reset(); _sr(); };
+  const _bz = buzz; // el mando vibra en todos los modos con el mismo patrón que el móvil
+  buzz = p => { _bz(p); if (!save.settings.haptics) return; const a = [].concat(p), m = Math.max(...a); gRumble(a.reduce((x, y) => x + y, 0) + 40, clamp(m / 120, 0.1, 1), clamp(m / 70, 0.2, 0.9)); };
+  const _ut = updateParticles; updateParticles = function (dt, adv) { _ut(dt, adv); Feel.tick(dt); };
+  const _nm = nearMiss;
+  nearMiss = function (v, gap) { Feel.passed(); AudioSys.panNow = Math.sign(v.x - player.x) * 0.7; _nm(v, gap); AudioSys.panNow = 0; };
+  const _cr = crash; crash = function (v, dir) { _cr(v, dir); Feel.hit(1, -dir * 0.6, 0.8); };
+}
+window.__nsPolish.Feel = Feel;
 /* ---------- Boot ---------- */
 $('logo-img').src = TEX.logo;
 applyQuality();
