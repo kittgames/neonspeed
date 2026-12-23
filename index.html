@@ -150,6 +150,25 @@ body:not(.nopost) .logo-title img{display:block;width:min(560px,82vw);height:aut
 .stat b{font-family:'Orbitron';font-weight:900;font-size:clamp(16px,2.4vw,24px);line-height:1.1}
 .icon-btn{pointer-events:auto;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(10px);color:#fff;font-size:14px;font-weight:900;cursor:pointer;flex:none}
 .hud-center{position:absolute;left:50%;top:calc(14px + var(--st));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;width:min(340px,50vw)}
+#countdown small{position:absolute;top:27%;left:0;right:0;text-align:center;font:700 clamp(13px,2.2vw,18px) 'Orbitron',sans-serif;letter-spacing:.16em;color:#cde;text-shadow:0 0 10px #000;opacity:0}
+#countdown small b{color:#ff2bd6}body.cd #countdown small{opacity:1}
+#carpop{position:fixed;z-index:21;pointer-events:none;transform:translate(-50%,-100%)}
+#carpop div{text-align:center;white-space:nowrap;font:900 clamp(12px,1.7vw,16px) 'Orbitron',sans-serif;letter-spacing:.05em;text-shadow:0 0 6px #000,0 1px 3px #000;animation:carpop .85s ease-out forwards}
+#carpop small{display:block;font-size:.78em;color:#fff}
+@keyframes carpop{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.12)}25%{transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-22px)}}
+body.race-mode #curvewarn,body.race-mode #driftlive{top:37%!important}
+body.final-km::after{content:"";position:fixed;inset:0;z-index:15;pointer-events:none;box-shadow:inset 0 0 90px rgba(255,43,214,.55);animation:finalkm .9s ease-in-out infinite alternate}
+@keyframes finalkm{from{opacity:.35}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){body.final-km::after{animation:none;opacity:.6}}
+#go-missions,.ct-line{flex:none}
+.rr-btns{flex-wrap:wrap}.rr-btns .btn{white-space:nowrap}
+.ct-line{text-align:center;font-weight:700;font-size:14px;color:#cde;margin:4px 0}.ct-line b{color:#ffd23f}.ct-line:empty{display:none}
+.ct-part{flex:none;font:700 11px 'Orbitron',sans-serif;color:#ffd23f;text-align:center;max-width:110px}.card.mission.done .ct-part{color:var(--green)}
+#potbtn{position:absolute;display:none;flex-direction:column;align-items:center;gap:1px;padding:7px 12px;border-radius:12px;border:1px solid #ffd23f;background:rgba(28,18,2,.82);box-shadow:0 0 16px rgba(255,210,63,.45);color:#ffd23f;font-family:'Orbitron',sans-serif;white-space:nowrap;pointer-events:auto;touch-action:manipulation;cursor:pointer}
+#potbtn.on{display:flex}#potbtn b{font-size:14px;font-weight:900}#potbtn small{font-size:10px;font-weight:700;color:#fff}#potbtn kbd{margin-right:7px;padding:1px 6px;border:1px solid #ffd23f;border-radius:5px;background:#0006;font:inherit}
+#combo{position:relative}#combo #potbtn{left:calc(100% + 18px);top:6px}#combo .combo-x{text-shadow:0 0 5px #000a,0 0 14px var(--cyan)}#touch .tgroup:last-child{position:relative}#touch #potbtn{right:0;bottom:calc(100% + 12px);min-width:118px;min-height:52px;justify-content:center}
+#potbtn.up{animation:potup .35s ease-out}@keyframes potup{0%{transform:scale(1.35)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){#potbtn.up{animation:none}}
 .combo{display:flex;flex-direction:column;align-items:center;opacity:0;transform:scale(.8);transition:opacity .2s,transform .2s}
 .combo.on{opacity:1;transform:scale(1)}
 .combo-x{font-family:'Orbitron';font-weight:900;font-size:clamp(26px,4vw,40px);color:var(--cyan);text-shadow:0 0 14px var(--cyan);line-height:1}
@@ -170,9 +189,9 @@ body:not(.nopost) .logo-title img{display:block;width:min(560px,82vw);height:aut
 .speed-row #h-speed{font-family:'Orbitron';font-weight:900;font-style:italic;font-size:clamp(36px,5vw,52px);line-height:.9;text-shadow:0 0 12px rgba(255,255,255,.6);min-width:3ch;text-align:right}
 .speed-row small{font-weight:700;color:#aab;letter-spacing:.1em;margin-bottom:4px}
 .gear{font-family:'Orbitron';font-weight:900;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:2px 8px;margin-left:6px;margin-bottom:6px;color:var(--cyan)}
-.nitro{width:100%;height:10px;border-radius:5px;background:#0b0f1d;border:1px solid #2a3350;overflow:hidden;margin-top:8px}
-.nitro i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#0077ff,var(--cyan),#fff);box-shadow:0 0 10px var(--cyan)}
-.nitro.low i{background:linear-gradient(90deg,#334,#557)}
+.nitro:not(body){width:100%;height:10px;border-radius:5px;background:#0b0f1d;border:1px solid #2a3350;overflow:hidden;margin-top:8px}
+.nitro:not(body) i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#0077ff,var(--cyan),#fff);box-shadow:0 0 10px var(--cyan)}
+.nitro:not(body).low i{background:linear-gradient(90deg,#334,#557)}
 .dist-row{display:flex;justify-content:space-between;width:100%;margin-top:6px;font-size:11px;font-weight:700;letter-spacing:.14em;color:#aab}
 #countdown{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:25;pointer-events:none}
 #countdown span{font-family:'Orbitron';font-weight:900;font-style:italic;font-size:clamp(90px,18vw,200px);color:#fff;text-shadow:0 0 30px var(--cyan),0 0 80px var(--cyan)}
@@ -689,7 +708,12 @@ body.race-mode #racestand{display:flex;flex-direction:column;gap:3px;position:ab
 #pitfx{display:none}
 body.race-mode #pitfx.on{display:flex;flex-direction:column;align-items:center;gap:8px;position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);padding:14px 26px;background:rgba(5,8,20,.8);border:1px solid #ffd23f;border-radius:16px;box-shadow:0 0 24px rgba(255,210,63,.4);pointer-events:none;z-index:3}
 #pitfx b{font-family:'Orbitron',sans-serif;font-style:italic;font-weight:900;font-size:26px;letter-spacing:.08em;color:#ffd23f;text-shadow:0 0 12px rgba(255,210,63,.6)}
-#pitfx .pf-bar{width:220px;height:10px;background:rgba(255,255,255,.12);border-radius:5px;overflow:hidden}
+#pitfx .pf-bar u{position:absolute;top:0;bottom:0;background:rgba(61,255,138,.45);box-shadow:inset 0 0 0 2px #3dff8a;border-radius:3px}
+#pitfx .pf-bar u.s,#pitfx[data-ph="in"] .pf-bar u{display:none}#pitfx[data-ph="in"] .pf-bar u.s{display:block}
+#pitfx small{white-space:nowrap}
+body.pit-brake .tbtn.brake{border-color:#3dff8a;color:#fff;box-shadow:0 0 26px rgba(61,255,138,.8)}
+@media (max-height:500px){body.race-mode #pitfx.on{top:41%;padding:8px 18px;gap:5px}#pitfx b{font-size:20px}}
+#pitfx .pf-bar{position:relative;width:260px;height:16px;background:rgba(255,255,255,.12);border-radius:5px;overflow:hidden}
 #pitfx .pf-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd23f,#3dff8a)}
 #pitfx small{font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:.1em;color:#9aa6c8}
 /* v23: ghosts */
@@ -732,6 +756,20 @@ body.race-mode #pitfx.on{display:flex;flex-direction:column;align-items:center;g
 .pi-never{background:none;border:0;color:#7d86a8;font-family:'Rajdhani',sans-serif;font-size:13px;text-decoration:underline;cursor:pointer;align-self:center;padding:2px}
 #pushask .pa-btns{flex-wrap:wrap}
 .ib-push span{display:flex;gap:6px}
+
+/* fondos de pantalla (img/ui) */
+#ranking.screen{background:linear-gradient(rgba(3,4,16,0.45),rgba(3,4,16,0.45)),#05061a url(img/ui/ranking.webp) 78% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#missions.screen{background:linear-gradient(rgba(3,4,16,0.4),rgba(3,4,16,0.4)),#05061a url(img/ui/missions.webp) 50% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#profilescr.screen{background:linear-gradient(rgba(3,4,16,0.4),rgba(3,4,16,0.4)),#05061a url(img/ui/profile.webp) 70% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#settings.screen{background:linear-gradient(rgba(3,4,16,0.45),rgba(3,4,16,0.45)),#05061a url(img/ui/settings.webp) 60% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#racepre.screen{background:linear-gradient(rgba(3,4,16,0.4),rgba(3,4,16,0.4)),#05061a url(img/ui/racepre.webp) 50% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#raceres.screen{background:linear-gradient(rgba(3,4,16,0.4),rgba(3,4,16,0.4)),#05061a url(img/ui/raceres.webp) 80% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#pause.screen{background:linear-gradient(rgba(3,4,16,0.35),rgba(3,4,16,0.35)),#05061a url(img/ui/pause.webp) 78% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#gameover.screen{background:linear-gradient(rgba(3,4,16,0.45),rgba(3,4,16,0.45)),#05061a url(img/ui/gameover.webp) 78% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#spypre.screen{background:linear-gradient(rgba(3,4,16,0.4),rgba(3,4,16,0.4)),#05061a url(img/ui/spyhunter.webp) 68% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#worlds.screen{background:linear-gradient(rgba(3,4,16,0.4),rgba(3,4,16,0.4)),#05061a url(img/ui/world-neon.webp) 55% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#boot{background:linear-gradient(rgba(3,4,16,.35),rgba(3,4,16,.6)),#05061a url(img/ui/boot.webp) 50% 50%/cover}
+#boot::before{display:none}
 </style>
 </head>
 <body>
@@ -802,9 +840,11 @@ body.race-mode #pitfx.on{display:flex;flex-direction:column;align-items:center;g
     <div class="rp-hero"><small>NEW MODE</small><b>RACE</b><small id="rp-world">NEON CITY</small></div>
     <ul class="rp-rules">
       <li><em>🏁</em><span>You start <b>LAST (P50)</b>. 3 stages of about 2 minutes against 49 rivals. No traffic: the rivals are the traffic.</span></li>
-      <li><em>🥉</em><span>Cross every checkpoint in the <b>TOP 3</b> or you are eliminated.</span></li>
+      <li><em>🥉</em><span>Climb stage by stage: <b>TOP 20</b> at the first checkpoint, <b>TOP 10</b> at the second and <b>TOP 3</b> at the finish, or you are eliminated.</span></li>
+      <li><em>⚔️</em><span><b>VIPER</b> blocks, <b>BLAZE</b> risks everything, <b>RONIN</b> hits back if you touch him and <b>NOVA</b> leads the race.</span></li>
+      <li><em>🌀</em><span>Steer into marked curves to <b>drift</b>: it fills your nitro and gives a push on the way out.</span></li>
       <li><em>⚡</em><span>Rivals use nitro and block you. Follow one closely to catch his <b>slipstream</b> and refill nitro. Bumping costs speed.</span></li>
-      <li><em>⛽</em><span>Fuel runs out with distance (nitro burns more). One station per stage: keep RIGHT to pit for 3 s. Fuel cans on the road give +15%. Every bump or crash costs fuel.</span></li>
+      <li><em>⛽</em><span>Fuel runs out with distance (nitro burns more). One station per stage: steer into the RIGHT lane, brake inside the green box, hold BRAKE to refuel and release to go. Release on a green mark for a boost. Fuel cans on the road give +15%. Every bump or crash costs fuel.</span></li>
       <li><em>⚠️</em><span>Watch the road: <b>puddles</b> make you aquaplane, <b>floods</b> slow you down (find the dry lane) and <b>accidents</b> block lanes.</span></li>
       <li><em>👻</em><span>Up to 3 friends race with you as <b>ghosts</b> (their best run in this world). They don't collide but they count in the standings.</span></li>
       <li><em>🪙</em><span>Coins for every stage cleared, plus a podium bonus: 1st 1,500 · 2nd 900 · 3rd 600.</span></li>
@@ -821,6 +861,7 @@ body.race-mode #pitfx.on{display:flex;flex-direction:column;align-items:center;g
     <div class="rr-stats"><div><label>STAGES</label><b id="rr-stages">0/3</b></div><div><label>OVERTAKES</label><b id="rr-over">0</b></div><div><label>TOP KM/H</label><b id="rr-kmh">0</b></div><div><label>COINS</label><b id="rr-coins" class="yellow">+0</b></div></div>
     <div id="rr-board"></div>
     <div id="rr-ghosts"></div>
+    <div class="ct-line"></div>
     <div class="rr-btns"><button class="btn primary" data-action="race-retry">RACE AGAIN</button><button class="btn ghost" data-action="menu">MENU</button></div>
   </div>
 </div>
@@ -917,6 +958,7 @@ body.race-mode #pitfx.on{display:flex;flex-direction:column;align-items:center;g
 <div id="gameover" class="screen dim">
   <div class="go-title">CRASHED!</div>
   <div class="newrec" id="go-rec">NEW RECORD</div>
+  <div id="go-grade" hidden></div>
   <div class="panel go-grid">
     <div class="s"><label>SCORE</label><b id="go-score">0</b></div>
     <div class="s"><label>DISTANCE</label><b id="go-dist">0</b></div>
@@ -928,10 +970,12 @@ body.race-mode #pitfx.on{display:flex;flex-direction:column;align-items:center;g
   </div>
   <p class="result-note" id="go-outcome"></p>
   <div class="go-missions" id="go-missions"></div>
+  <div class="ct-line"></div>
   <button class="btn gold sm" id="go-claim" data-action="claim-result" hidden>CLAIM MISSION REWARDS</button>
   <p class="next-unlock" id="go-next"></p>
   <div class="go-btns">
     <button class="btn primary" data-action="restart">TRY AGAIN</button>
+    <button class="btn gold" data-action="spy-retry" hidden>✈ RETRY FLIGHT · HALF COINS</button>
     <button class="btn pink" id="go-share" data-action="share-result">CHALLENGE FRIENDS</button>
     <button class="btn bet" id="go-bet" data-action="bet-create" hidden>🏁 BET A CAR</button>
     <button class="btn gold" id="go-daily-share" data-action="share-daily" hidden>SHARE DAILY RESULT</button>
@@ -958,7 +1002,7 @@ body.race-mode #pitfx.on{display:flex;flex-direction:column;align-items:center;g
       <button class="icon-btn" data-action="pause" aria-label="Pause">❚❚</button>
     </div>
   </div>
-  <div id="racehud"><div class="rh-p"><b id="rh-pos">P20</b><small id="rh-of">/50</small></div><div class="rh-r"><div class="rh-t"><span id="rh-stage">STAGE 1/3</span><span id="rh-left">6.5 KM</span></div><div class="rh-bar"><i id="rh-fill"></i></div><div class="rh-fuel"><span>⛽</span><div class="rh-fbar"><i id="rh-fuel"></i></div><b id="rh-fuelp">100%</b></div><div class="rh-need" id="rh-need">TOP 3 AT THE CHECKPOINT</div></div></div><div id="racestand"></div><div id="pitfx"><b>REFUELING</b><div class="pf-bar"><i id="pf-fill"></i></div><small id="pf-sub">RIVALS ARE PASSING</small></div>
+  <div id="racehud"><div class="rh-p"><b id="rh-pos">P20</b><small id="rh-of">/50</small></div><div class="rh-r"><div class="rh-t"><span id="rh-stage">STAGE 1/3</span><span id="rh-left">6.5 KM</span></div><div class="rh-bar"><i id="rh-fill"></i></div><div class="rh-fuel"><span>⛽</span><div class="rh-fbar"><i id="rh-fuel"></i></div><b id="rh-fuelp">100%</b></div><div class="rh-need" id="rh-need">TOP 3 AT THE CHECKPOINT</div></div></div><div id="racestand"></div><div id="pitfx"><b id="pf-t">REFUELING</b><div class="pf-bar"><i id="pf-fill"></i><u class="s" style="left:81.2%;width:4.3%"></u><u style="left:55%;width:8%"></u><u style="left:75%;width:8%"></u><u style="left:92%;width:8%"></u></div><small id="pf-sub">RIVALS ARE PASSING</small></div>
   <div class="hud-center">
     <div class="combo" id="combo"><div class="combo-x" id="h-combo">×1</div><div class="combo-bar"><i id="h-combo-bar"></i></div><div class="combo-l">COMBO</div></div>
     <div id="chase"><div class="ch-top"><span>🚨</span><span id="chase-msg">LOSE THE COPS</span><b id="chase-t">20s</b></div><div class="ch-track"><i id="chase-fill"></i></div><div class="ch-lbl"><span>CAUGHT</span><span>ESCAPE</span></div></div>
@@ -973,7 +1017,7 @@ body.race-mode #pitfx.on{display:flex;flex-direction:column;align-items:center;g
     </div>
   </div>
 </div>
-<div id="countdown"><span id="cd-text"></span></div>
+<div id="countdown"><span id="cd-text"></span><small>NITRO ON <b>GO!</b></small></div>
 
 <dialog id="friends-dialog" class="friend-modal" aria-labelledby="friends-title">
   <h2 id="friends-title">FRIENDS & RIVALS</h2>
@@ -1129,15 +1173,15 @@ body.race-mode #pitfx.on{display:flex;flex-direction:column;align-items:center;g
     // file:// or no streaming support: plain script tag, bar creeps until the game reports in
     setPct(10, 'LOADING THE CITY…');
     var p = 10, iv = setInterval(function () { p += (84 - p) * 0.04; setPct(p); if (!boot.isConnected || p > 83) clearInterval(iv); }, 120);
-    var s = document.createElement('script'); s.src = 'game.js?v=7ca47300e6'; s.onerror = fail; document.body.appendChild(s);
+    var s = document.createElement('script'); s.src = 'game.js?v=509defeece'; s.onerror = fail; document.body.appendChild(s);
   }
   function fail() {
     nextStatus = null; $('ld-status').textContent = 'COULD NOT LOAD';
     var e = document.createElement('div'); e.className = 'ld-err'; e.textContent = 'Check your connection and reload the page.'; boot.appendChild(e);
   }
   if (location.protocol === 'file:' || !window.fetch || !window.ReadableStream || !window.TextDecoder) { fallback(); return; }
-  var TOTAL = 10793348;
-  fetch('game.js?v=7ca47300e6').then(function (r) {
+  var TOTAL = 11223961;
+  fetch('game.js?v=509defeece').then(function (r) {
     if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
     var reader = r.body.getReader(), dec = new TextDecoder(), parts = [], got = 0;
     function pump() {
