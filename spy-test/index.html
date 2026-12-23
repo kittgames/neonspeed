@@ -156,6 +156,10 @@ body:not(.nopost) .logo-title img{display:block;width:min(560px,82vw);height:aut
 #carpop div{text-align:center;white-space:nowrap;font:900 clamp(12px,1.7vw,16px) 'Orbitron',sans-serif;letter-spacing:.05em;text-shadow:0 0 6px #000,0 1px 3px #000;animation:carpop .85s ease-out forwards}
 #carpop small{display:block;font-size:.78em;color:#fff}
 @keyframes carpop{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.12)}25%{transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-22px)}}
+body.race-mode #curvewarn,body.race-mode #driftlive{top:37%!important}
+body.final-km::after{content:"";position:fixed;inset:0;z-index:15;pointer-events:none;box-shadow:inset 0 0 90px rgba(255,43,214,.55);animation:finalkm .9s ease-in-out infinite alternate}
+@keyframes finalkm{from{opacity:.35}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){body.final-km::after{animation:none;opacity:.6}}
 .combo{display:flex;flex-direction:column;align-items:center;opacity:0;transform:scale(.8);transition:opacity .2s,transform .2s}
 .combo.on{opacity:1;transform:scale(1)}
 .combo-x{font-family:'Orbitron';font-weight:900;font-size:clamp(26px,4vw,40px);color:var(--cyan);text-shadow:0 0 14px var(--cyan);line-height:1}
@@ -827,7 +831,9 @@ body.pit-brake .tbtn.brake{border-color:#3dff8a;color:#fff;box-shadow:0 0 26px r
     <div class="rp-hero"><small>NEW MODE</small><b>RACE</b><small id="rp-world">NEON CITY</small></div>
     <ul class="rp-rules">
       <li><em>🏁</em><span>You start <b>LAST (P50)</b>. 3 stages of about 2 minutes against 49 rivals. No traffic: the rivals are the traffic.</span></li>
-      <li><em>🥉</em><span>Cross every checkpoint in the <b>TOP 3</b> or you are eliminated.</span></li>
+      <li><em>🥉</em><span>Climb stage by stage: <b>TOP 20</b> at the first checkpoint, <b>TOP 10</b> at the second and <b>TOP 3</b> at the finish, or you are eliminated.</span></li>
+      <li><em>⚔️</em><span><b>VIPER</b> blocks, <b>BLAZE</b> risks everything, <b>RONIN</b> hits back if you touch him and <b>NOVA</b> leads the race.</span></li>
+      <li><em>🌀</em><span>Steer into marked curves to <b>drift</b>: it fills your nitro and gives a push on the way out.</span></li>
       <li><em>⚡</em><span>Rivals use nitro and block you. Follow one closely to catch his <b>slipstream</b> and refill nitro. Bumping costs speed.</span></li>
       <li><em>⛽</em><span>Fuel runs out with distance (nitro burns more). One station per stage: steer into the RIGHT lane, brake inside the green box, hold BRAKE to refuel and release to go. Release on a green mark for a boost. Fuel cans on the road give +15%. Every bump or crash costs fuel.</span></li>
       <li><em>⚠️</em><span>Watch the road: <b>puddles</b> make you aquaplane, <b>floods</b> slow you down (find the dry lane) and <b>accidents</b> block lanes.</span></li>
@@ -1154,15 +1160,15 @@ body.pit-brake .tbtn.brake{border-color:#3dff8a;color:#fff;box-shadow:0 0 26px r
     // file:// or no streaming support: plain script tag, bar creeps until the game reports in
     setPct(10, 'LOADING THE CITY…');
     var p = 10, iv = setInterval(function () { p += (84 - p) * 0.04; setPct(p); if (!boot.isConnected || p > 83) clearInterval(iv); }, 120);
-    var s = document.createElement('script'); s.src = 'game.js?v=0691feb11a'; s.onerror = fail; document.body.appendChild(s);
+    var s = document.createElement('script'); s.src = 'game.js?v=3377946060'; s.onerror = fail; document.body.appendChild(s);
   }
   function fail() {
     nextStatus = null; $('ld-status').textContent = 'COULD NOT LOAD';
     var e = document.createElement('div'); e.className = 'ld-err'; e.textContent = 'Check your connection and reload the page.'; boot.appendChild(e);
   }
   if (location.protocol === 'file:' || !window.fetch || !window.ReadableStream || !window.TextDecoder) { fallback(); return; }
-  var TOTAL = 11167320;
-  fetch('game.js?v=0691feb11a').then(function (r) {
+  var TOTAL = 11177884;
+  fetch('game.js?v=3377946060').then(function (r) {
     if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
     var reader = r.body.getReader(), dec = new TextDecoder(), parts = [], got = 0;
     function pump() {
