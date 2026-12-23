@@ -732,6 +732,20 @@ body.race-mode #pitfx.on{display:flex;flex-direction:column;align-items:center;g
 .pi-never{background:none;border:0;color:#7d86a8;font-family:'Rajdhani',sans-serif;font-size:13px;text-decoration:underline;cursor:pointer;align-self:center;padding:2px}
 #pushask .pa-btns{flex-wrap:wrap}
 .ib-push span{display:flex;gap:6px}
+
+/* fondos de pantalla (img/ui) */
+#ranking.screen{background:linear-gradient(rgba(3,4,16,0.45),rgba(3,4,16,0.45)),#05061a url(img/ui/ranking.webp) 78% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#missions.screen{background:linear-gradient(rgba(3,4,16,0.4),rgba(3,4,16,0.4)),#05061a url(img/ui/missions.webp) 50% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#profilescr.screen{background:linear-gradient(rgba(3,4,16,0.4),rgba(3,4,16,0.4)),#05061a url(img/ui/profile.webp) 70% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#settings.screen{background:linear-gradient(rgba(3,4,16,0.45),rgba(3,4,16,0.45)),#05061a url(img/ui/settings.webp) 60% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#racepre.screen{background:linear-gradient(rgba(3,4,16,0.4),rgba(3,4,16,0.4)),#05061a url(img/ui/racepre.webp) 50% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#raceres.screen{background:linear-gradient(rgba(3,4,16,0.4),rgba(3,4,16,0.4)),#05061a url(img/ui/raceres.webp) 80% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#pause.screen{background:linear-gradient(rgba(3,4,16,0.35),rgba(3,4,16,0.35)),#05061a url(img/ui/pause.webp) 78% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#gameover.screen{background:linear-gradient(rgba(3,4,16,0.45),rgba(3,4,16,0.45)),#05061a url(img/ui/gameover.webp) 78% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#spypre.screen{background:linear-gradient(rgba(3,4,16,0.4),rgba(3,4,16,0.4)),#05061a url(img/ui/spyhunter.webp) 68% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#worlds.screen{background:linear-gradient(rgba(3,4,16,0.4),rgba(3,4,16,0.4)),#05061a url(img/ui/world-neon.webp) 55% 50%/cover;backdrop-filter:none;-webkit-backdrop-filter:none}
+#boot{background:linear-gradient(rgba(3,4,16,.35),rgba(3,4,16,.6)),#05061a url(img/ui/boot.webp) 50% 50%/cover}
+#boot::before{display:none}
 </style>
 </head>
 <body>
@@ -1129,15 +1143,15 @@ body.race-mode #pitfx.on{display:flex;flex-direction:column;align-items:center;g
     // file:// or no streaming support: plain script tag, bar creeps until the game reports in
     setPct(10, 'LOADING THE CITY…');
     var p = 10, iv = setInterval(function () { p += (84 - p) * 0.04; setPct(p); if (!boot.isConnected || p > 83) clearInterval(iv); }, 120);
-    var s = document.createElement('script'); s.src = 'game.js?v=70eba45a39'; s.onerror = fail; document.body.appendChild(s);
+    var s = document.createElement('script'); s.src = 'game.js?v=b7f6b6a257'; s.onerror = fail; document.body.appendChild(s);
   }
   function fail() {
     nextStatus = null; $('ld-status').textContent = 'COULD NOT LOAD';
     var e = document.createElement('div'); e.className = 'ld-err'; e.textContent = 'Check your connection and reload the page.'; boot.appendChild(e);
   }
   if (location.protocol === 'file:' || !window.fetch || !window.ReadableStream || !window.TextDecoder) { fallback(); return; }
-  var TOTAL = 10859174;
-  fetch('game.js?v=70eba45a39').then(function (r) {
+  var TOTAL = 11149773;
+  fetch('game.js?v=b7f6b6a257').then(function (r) {
     if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
     var reader = r.body.getReader(), dec = new TextDecoder(), parts = [], got = 0;
     function pump() {
