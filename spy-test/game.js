@@ -10082,11 +10082,11 @@ const SPY_ENABLED = true;
 const SPY = {
   /* energía */
   HP_MAX: 100,
-  DMG_ENEMY:    14,   // embestida de enemigo (×1,3 si venía cargando)
+  DMG_ENEMY:    10,   // embestida de enemigo (×1,3 si venía cargando)
   DMG_TRAFFIC:  15,   // choque con tráfico inocente
   DMG_KILL:     30,   // eliminar inocente
   HEAL_PIECE:   20,   // recoger pieza
-  REGEN_DELAY:  3,    // s sin daño para regenerar
+  REGEN_DELAY:  2.5,    // s sin daño para regenerar
   REGEN_RATE:   8,    // hp/s
 
   /* enemigos de embestida */
@@ -10105,14 +10105,14 @@ const SPY = {
   CIV_INTERVAL: 4,    // s base
 
   /* piezas */
-  PIECE_NAMES: ['MACHINE GUN', 'BOMBS', 'MISSILES', 'WINGS'],
+  PIECE_NAMES: ['TWIN GUNS', 'BOMBS', 'MISSILES', 'WINGS'],
   PIECE_COLORS: [0xffd23f, 0xff6b2b, 0xff2bd6, 0x00f0ff],
   PIECE_DIST: [300, 700, 1200, 1800],  // distancia mínima para cada pieza
 
   /* armas de suelo */
   GUN_RATE: 0.12,     // s entre disparos
   GUN_SPEED: 180,     // m/s
-  GUN_DMG: 1,
+  GUN_DMG: 0.5,
   BOMB_RATE: 0.5,
   BOMB_SPEED: 100,
   BOMB_DMG: 3,
@@ -11749,17 +11749,18 @@ function spyUpdateGround(dt) {
     if (e.state === 'ram' && !e.charged) { e.state = 'retreat'; e.t = 0; } // una bala/bomba cortó la embestida
     e.t += dt;
     let zT = -0.5;
-    if (e.state === 'retreat') zT = -18;
+    if (e.state === 'retreat') zT = -18; else if (e.role === 'block') zT = e.state === 'ram' ? 4 : -12;
     // velocidad con aceleración limitada: si frenas o aceleras de golpe, se te escapa
     const want = player.speed + clamp((e.z - zT) * 1.4, -22, 22);
     e.speed += clamp(want - e.speed, -16 * dt, 16 * dt);
     e.z += (player.speed - e.speed) * dt;
     const tx = clamp(player.x + e.side * 3.6, -7.2, 7.2);
-    if (e.state === 'approach' || e.state === 'shadow') {
+    if (e.role === 'block') gBlockTick(e, dt);
+    else if (e.state === 'approach' || e.state === 'shadow') {
       if (Math.abs(tx - player.x) < 2.6) { e.side = -e.side; }
       e.x += clamp(tx - e.x, -10 * dt, 10 * dt);
       const close = Math.abs(e.z - zT) < 2.8 && Math.abs(e.x - tx) < 1.2;
-      if (close) { if (e.state !== 'shadow') { e.state = 'shadow'; e.t = 0; } if (e.t > e.wait) { e.state = 'warn'; e.t = 0; } }
+      if (close) { if (e.state !== 'shadow') { e.state = 'shadow'; e.t = 0; } if (e.t > e.wait && gTurn(e)) { e.state = 'warn'; e.t = 0; } }
       else if (e.state === 'shadow') e.state = 'approach';
     } else if (e.state === 'warn') {
       // coge impulso hacia fuera y parpadea en rojo
@@ -11774,7 +11775,7 @@ function spyUpdateGround(dt) {
     } else if (e.state === 'retreat') {
       // se adelanta: es tu momento para dispararle
       e.x += clamp(LANES[e.x < 0 ? 0 : 3] * 0.5 - e.x, -5 * dt, 5 * dt);
-      if (e.t > 2.4) { e.state = 'approach'; e.t = 0; e.side = spyPickSide(); e.wait = rand(0.4, 1); }
+      if (e.t > 3.2) { e.state = 'approach'; e.t = 0; e.side = spyPickSide(); e.wait = rand(0.4, 1); }
     }
     e.x = clamp(e.x, -8.5, 8.5);
     e.charging = e.state === 'warn';
@@ -11853,12 +11854,10 @@ function spyUpdateGround(dt) {
           e.chargeVelZ = 0;
         }
         if (e.hp <= 0) {
-          scene.remove(e.model.root);
-          spy.enemies.splice(i, 1);
+          spy.enemies.splice(i, 1); gWreck(e.model, e.x, e.z, 0);
           gKill(e.charged ? 150 : 100, e.x, e.z);
           if (gr() < 0.35) gCrate(e.x, e.z);
           burst(e.x, 1, e.z, 30, { colors: [[1, 0.5, 0.1], [1, 0.8, 0.3], [1, 1, 0.7]], speed: 14, up: 8, life: 0.8, size: 0.5, spread: 0.5, grav: 12 });
-          gfxBoom(e.x, e.z, 1.2);
           AudioSys.sfx('powerup');
           break;
         }
@@ -12036,10 +12035,10 @@ const G_SECTIONS = [
   { id: 'tunnel',  name: 'BLACK TUNNEL',   sub: 'headlights only · armored',          from: 4500, to: 5700, par: 24 },
   { id: 'final',   name: 'FINAL STRAIGHT', sub: 'helicopter · the big rig',           from: 5700, to: 1e9,  par: 60 },
 ];
-const G_PIECE_AT = [700, 2300, 3800];          // la 4.ª pieza (alas) la lleva el camión mini-jefe
+const G_PIECE_AT = [600, 1900, 3500];          // la 4.ª pieza (alas) la lleva el camión mini-jefe
 const G_FORK_AT = 2850, G_RAMP_IN = 4500, G_RAMP_OUT = 5700, G_BOSS_AT = 6250;
 const G_WEAPON = {
-  1: { name: 'MACHINE GUN', use: 'light cars, gunmen and mines', icon: 0, col: '#ffd23f' },
+  1: { name: 'TWIN GUNS', use: 'double fire · light cars, gunmen and mines', icon: 0, col: '#ffd23f' },
   2: { name: 'BOMBS',       use: 'drop behind you · hunters on your tail', icon: 1, col: '#ff6b2b' },
   3: { name: 'MISSILES',    use: 'armored cars and the helicopter', icon: 2, col: '#ff2bd6' },
 };
@@ -12077,7 +12076,8 @@ function gReset() {
   if (G.boat) gBoatExit(true);
   G.dock = null; G.chase = null; G.boss = null; G.boat = null; G.jump = null; G.tut = null;
   G.spawnT = 2; G.crossT = 6; G.dmgSec = 0; G.recoil = 0; G.camBias = 0;
-  G.waveI = {}; G.waveOn = false; G.waveT = 0; G.waveLeft = false; G.rest = 2;
+  G.waveI = {}; G.waveOn = false; G.waveT = 0; G.waveLeft = false; G.rest = 0.5; G.turn = null; G.turnT = 0; G.twin = false;
+  (G.wrecks || []).forEach(w => scene.remove(w.root)); G.wrecks = []; G.fires = [];
   G.seen = null; G.rampIn = null; G.boatDone = false; G.bossDone = false; G.chaseDone = false; G.vanBackT = 0; G.reported = null;
   G.armorHint = G.civHint = false; G.gust = null; G.dark = 0; G.cycleT = null; G.wind = 0; G.camH = 0;
   if (G.darkEl) G.darkEl.style.opacity = 0;
@@ -12099,16 +12099,18 @@ function gStart(daily) {
   spy.hp = SPY.HP_MAX; G.lastHp = spy.hp; G.hp0 = spy.hp;
   G.oil = GS.OIL_MAX + (gUp('oil') >= 2 ? 1 : 0);
   G.tut = save.spyTutDone ? null : { step: 0, t: 0, done: {} };
+  G.owned[1] = true; G.cur = 1; spy.weapon = 1;
   run.nextFork = G_FORK_AT - 380;          // la bifurcación llega al final del centro
   gHudShow(true);
+  if (!G.tut) spyLater(() => gBanner('GUNS HOT', (IS_TOUCH ? 'hold FIRE' : 'hold F') + ' to shoot', '#ffd23f', 2.2), 5200);
 }
 function gCleanup() { gReset(); SPY.HP_MAX = 100; }
 
 /* ---------- armas ---------- */
 function gAmmoMax(w) { return GS.AMMO[w] + GS.AMMO_UP[w] * gUp('mag'); }
 function gEquip(w) {
-  const first = !G.owned[w];
-  G.owned[w] = true;
+  const first = !G.owned[w] || (w === 1 && !G.twin);
+  G.owned[w] = true; if (w === 1) G.twin = true;
   if (w >= 2) G.ammo[w] = gAmmoMax(w);
   G.cur = w;
   spy.weapon = w;
@@ -12135,7 +12137,7 @@ function gFire(dt) {
     spy.gunCd = lerp(GS.GUN_RATE0, GS.GUN_RATE1, G.gunHold / GS.GUN_SPIN);
     spy.gunSide = -(spy.gunSide || 1);
     const gx = player.x + spy.gunSide * 0.45;
-    spy.bullets.push(spawnBullet(gx, -3.4));
+    spy.bullets.push(spawnBullet(gx, -3.4)); if (G.twin) spy.bullets.push(spawnBullet(player.x - spy.gunSide * 0.45, -3.4));
     gfxFlash(gx, 1.05, -2.6, rand(1.6, 2.1) * (0.8 + 0.4 * G.gunHold / GS.GUN_SPIN), 0xffe6a0, 0.06);
     burst(gx, 1, -1.6, 1, { color: [1, 0.85, 0.35], speed: 5, up: 3, life: 0.35, size: 0.22, spread: 0.05, grav: 14, vz: 2 });
     G.recoil = Math.min(1, G.recoil + 0.35);
@@ -12494,14 +12496,58 @@ function gFoeKill(f, how) {
   if (f.type === 'heli') { burst(f.x, 6, f.z, 40, { colors: [[1, 0.6, 0.1], [1, 0.3, 0], [0.3, 0.3, 0.3]], speed: 12, up: 6, life: 1, size: 0.6, spread: 1, grav: 12 }); }
   if (big) { slowmo = Math.max(slowmo, 0.45); shake = Math.max(shake, 1); gRumble(260, 0.9, 0.5); }
   AudioSys.sfx(big ? 'crash' : 'powerup');
-  if (G_FOE[f.type].score) gKill(G_FOE[f.type].score * (how === 'rail' ? 1.5 : 1), f.x, f.z, how === 'rail' ? 'RAIL SLAM' : null);
+  if (G_FOE[f.type].score) gKill(G_FOE[f.type].score * (how === 'rail' ? 1.5 : 1), f.x, f.z, gHow(how));
   if (f.type !== 'agency' && f.type !== 'boat' && gr() < 0.4) gCrate(f.x, f.z);
-  gFoeRemove(f);
+  if (f.type === 'heli' || f.type === 'boat') gFoeRemove(f); else { f.dead = true; scene.attach(f.m.root); gWreck(f.m, f.x, f.z, f.push || f.vx); }
+}
+/* restos: el enemigo derribado sigue rodando en llamas y estalla (reacción en cadena; a los civiles no les afecta) */
+const gHow = h => h === 'rail' ? 'RAIL SLAM' : h === 'blast' ? 'CHAIN BLAST' : null;
+/* bola de fuego: cuerpo opaco para que se lea sobre asfalto claro, núcleo brillante y humo que queda atrás */
+function gBlaze(x, z, k) { // world: false = viaja con los coches; con world el fuego se quedaba 50 m atrás en un segundo
+  G.fires.push({ x, z, k, t: 0.7 });
+  burst(x, 1.6, z, Math.round(12 * k), { colors: [[1, 0.38, 0.03], [1, 0.6, 0.08], [0.85, 0.2, 0.02]], speed: 7 * k, up: 6 * k, vz: 5, life: 0.6, size: 2.4 * k, spread: 0.8, grow: 4 * k, add: false, drag: 3, world: false });
+  burst(x, 1.8, z, 6, { colors: [[1, 0.95, 0.65], [1, 0.8, 0.35]], speed: 3, up: 4, vz: 3, life: 0.32, size: 3.4 * k, spread: 0.5, grow: 6, world: false });
+  burst(x, 2.4, z, Math.round(7 * k), { colors: [[0.09, 0.09, 0.1], [0.2, 0.18, 0.17]], speed: 4 * k, up: 5, vz: 14, life: 1.3, size: 2 * k, spread: 1, grow: 4, add: false, drag: 0.8, world: false });
+}
+/* nadie se queda encimado: se apartan de tu coche y entre ellos */
+function gSeparate(dt) {
+  const L = [...spy.enemies.filter(e => !(e.spin > 0)), ...G.foes.filter(f => !f.dead && f.type !== 'heli' && !(f.spin > 0))];
+  L.forEach((a, i) => {
+    const dx = a.x - player.x;
+    if (Math.abs(a.z) < 4.6 && Math.abs(dx) < 2.5 && a.state !== 'ram' && !G.dock) { const s = Math.abs(player.x) > 5 ? -Math.sign(player.x) : Math.sign(dx) || 1; a.x += s * 14 * dt; }
+    for (let j = i + 1; j < L.length; j++) { const b = L[j], dz = a.z - b.z; if (Math.abs(a.x - b.x) < 2.5 && Math.abs(dz) < 5.2) { const s = (dz < 0 ? -1 : 1) * 7 * dt; a.z += s; b.z -= s; } }
+  });
+}
+function gWreck(m, x, z, vx) {
+  const s = Math.sign(vx || x - player.x || 1);
+  G.wrecks.push({ root: m.root, x, z, y: 0, vx: (vx || 0) * 0.6 + s * rand(2, 5), vy: rand(5, 8), v: player.speed * rand(0.85, 1), ry: rand(-6, 6), rz: s * rand(2, 5), t: 0, fuse: rand(0.35, 0.55), live: true });
+  gfxBoom(x, z, 1.5); gBlaze(x, z, 0.8); shake = Math.max(shake, 0.3); gRumble(120, 0.6, 0.3); gDebris(4, x, z);
+  if (G.chain >= 2) slowmo = Math.max(slowmo, 0.12);
+}
+function gWreckTick(dt) {
+  G.fires = G.fires.filter(f => (f.t -= dt) > 0);
+  for (const w of G.wrecks) {
+    w.t += dt; w.vy -= 20 * dt; w.y = Math.max(0, w.y + w.vy * dt);
+    if (w.y === 0) { w.vy = w.vy < -3 ? -w.vy * 0.35 : 0; w.v *= Math.exp(-1.6 * dt); w.vx *= Math.exp(-1.5 * dt); w.ry *= Math.exp(-2 * dt); w.rz *= Math.exp(-4 * dt); }
+    if (Math.abs(w.x) > 7.9 && w.x * w.vx > 0) w.vx *= -0.4;
+    w.x += w.vx * dt; w.z += (player.speed - w.v) * dt;
+    w.root.position.set(w.x, w.y + 0.2, w.z); w.root.rotation.y += w.ry * dt; w.root.rotation.z += w.rz * dt;
+    if (fxChance(26, dt)) burst(w.x + rand(-0.6, 0.6), w.y + 1, w.z, 1, { colors: [[1, 0.6, 0.12], [1, 0.32, 0.03]], speed: 1.5, up: 4, life: 0.45, size: 1.5, spread: 0.5, grow: 1.5, vz: player.speed - w.v + 9, grav: -3, drag: 0.5, add: false, world: false });
+    if (fxChance(16, dt)) emit({ x: w.x, y: w.y + 1.4, z: w.z, vx: rand(-0.6, 0.6), vy: rand(2, 3.5), vz: player.speed - w.v + 14, life: 1.1, max: 1.1, size: 1.4, grow: 4, r: 0.12, g: 0.12, b: 0.13, add: false, grav: -0.5, drag: 0.3, world: false });
+    if (w.live && w.t > w.fuse) {
+      w.live = false; gfxBoom(w.x, w.z, 2.3); gBlaze(w.x, w.z, 1.25); AudioSys.sfx('crash'); w.vy = 6; w.y += 0.05; w.rz += rand(-4, 4); shake = Math.max(shake, 0.35);
+      spy.enemies.slice().forEach(e => { if (Math.hypot(e.x - w.x, e.z - w.z) < 5) gRammerHit(e, 3, 'blast'); });
+      G.foes.slice().forEach(f => { if (!f.dead && f.type !== 'heli' && f.type !== 'agency' && Math.hypot(f.x - w.x, f.z - w.z) < 5) gFoeHit(f, 3, 'blast', f.x, f.z); });
+      G.haz.forEach(h => { if ((h.type === 'mine' || h.type === 'barrel') && !h.dead && Math.hypot(h.x - w.x, h.z - w.z) < 5) h.boom = true; });
+    }
+    if (w.t > 5 || w.z > 34) { scene.remove(w.root); w.gone = true; }
+  }
+  G.wrecks = G.wrecks.filter(w => !w.gone);
 }
 /* cadena: muertes seguidas multiplican los puntos */
 function gMult() { return Math.min(3, 1 + 0.25 * Math.max(0, G.chain - 1)) * (G.route === 'danger' ? 2 : 1); }
 function gKill(base, x, z, label) {
-  G.chain++; G.chainT = GS.CHAIN_T;
+  G.chain++; G.chainT = GS.CHAIN_T; spy.hp = Math.min(SPY.HP_MAX, spy.hp + 8);
   const pts = Math.round(base * gMult());
   spy.score += pts;
   gPop(x, z, (label ? label + ' ' : '') + '+' + pts, pts >= 500 ? 'big' : '');
@@ -12532,9 +12578,8 @@ function gRammerHit(e, dmg, kind) {
   if (!spy.enemies.includes(e)) return;
   e.hp -= dmg; e.flash = 0.12; e.charging = e.charged = false;
   if (e.hp <= 0) {
-    scene.remove(e.model.root); spy.enemies.splice(spy.enemies.indexOf(e), 1);
-    gfxBoom(e.x, e.z, 1.3); AudioSys.sfx('powerup');
-    gKill(kind === 'rail' ? 225 : 150, e.x, e.z, kind === 'rail' ? 'RAIL SLAM' : null);
+    spy.enemies.splice(spy.enemies.indexOf(e), 1); gWreck(e.model, e.x, e.z, e.pushV); AudioSys.sfx('powerup');
+    gKill(kind === 'rail' ? 225 : 150, e.x, e.z, gHow(kind));
     if (gr() < 0.35) gCrate(e.x, e.z);
   }
 }
@@ -12563,7 +12608,7 @@ function gCrate(x, z) {
   G.haz.push({ type: 'crate', mesh: m, box, x, z, t: 0, life: 30 });
 }
 function gExplode(x, z, r, dmgPlayer, opts) {
-  gfxBoom(x, z, r * 0.5);
+  gfxBoom(x, z, r * 0.5); gBlaze(x, z, 1.1);
   if (dmgPlayer && Math.abs(x - player.x) < r + 0.8 && Math.abs(z) < r + 1.5) spyDamage(dmgPlayer, x, z);
   if (opts && opts.friendly) {
     // explosión propia: daña enemigos y civiles cercanos
@@ -12657,7 +12702,7 @@ function gBladeTick(f, dt) {
   f.state = f.cut > 0.6 ? 'attack' : 'in';
   f.m.blades.forEach(b => { b.scale.setScalar(0.2 + 0.8 * f.cut); b.position.x = b.userData.sx * (1.45 + 0.35 * f.cut); b.rotation.x += dt * (6 + 30 * f.cut); });
   if (f.cut > 0.85 && beside && !G.dock) {
-    spyChip(15 * dt, f.x, f.z);
+    spyChip(11 * dt, f.x, f.z);
     if (Math.random() < 0.6) burst((f.x + player.x) / 2, 0.6, f.z * 0.5, 2, { colors: [[1, 0.9, 0.5], [1, 1, 1]], speed: 8, up: 3, life: 0.25, size: 0.3, spread: 0.3, grav: 10 });
     if (AudioSys.ready && Math.random() < dt * 12) AudioSys.tone(2400, 0.04, { type: 'sawtooth', vol: 0.02, to: 1800 });
   }
@@ -12682,7 +12727,7 @@ function gGunnerTick(f, dt) {
   f.speed += clamp(ps + clamp((f.z - zT) * 1.2, -16, 16) - f.speed, -14 * dt, 12 * dt);
   f.vx = clamp((player.x - f.x) * (f.state === 'aim' ? 0.4 : 1.6), -6, 6); f.x += f.vx * dt;
   f.st = (f.st || 0) + dt;
-  if (f.state === 'in' && f.z > -40 && f.st > 1.2) { f.state = 'aim'; f.st = 0; }
+  if (f.state === 'in' && f.z > -40 && f.st > 1.2 && gTurn(f)) { f.state = 'aim'; f.st = 0; }
   else if (f.state === 'aim') {
     if (f.st > 1.0) { f.state = 'fire'; f.st = 0; f.shots = 0; }
   } else if (f.state === 'fire') {
@@ -13019,7 +13064,7 @@ function gBossBullet(b) {
     return true;
   }
   const doorsOpen = B.doors > 0.6 && dz > 9;
-  gBossHit(missile ? 8 : doorsOpen ? 2 : 1, missile ? 'missile' : 'gun', b.x, b.z);
+  gBossHit(missile ? 8 : (doorsOpen ? 2 : 1) * b.dmg, missile ? 'missile' : 'gun', b.x, b.z);
   if (missile) gfxBoom(b.x, b.z, 1);
   return true;
 }
@@ -13189,7 +13234,7 @@ function gDockTick(dt) {
     if (playerModel) { playerModel.root.scale.setScalar(1); playerModel.root.visible = true; }
     p.leaving = true; p.leaveV = 60 * 2 * (K.END - K.HOLD - 0.12);    // sigue alejándose a la velocidad que llevaba
     if (p.pieceIndex >= 3) { spy.pendingTf = true; gSectionEnd(G.sec, true); }
-    else G.calm = 5;                      // respiro tras cada pieza
+    else G.calm = 1.5;                      // respiro tras cada pieza
   }
 }
 /* persecución con cuenta atrás: la furgoneta de los misiles huye escoltada */
@@ -13217,8 +13262,7 @@ function gChaseEnd(caught) {
 }
 /* alta de un embestidor del código original */
 function gSpawnRammer(behind, x, z) {
-  const model = buildEnemyCar();
-  const side = spyPickSide();
+  const model = buildEnemyCar(), side = spyPickSide();
   const e = {
     model, x: x != null ? x : clamp(player.x + side * 5, -7, 7), z: z != null ? z : (behind ? 22 : -95),
     speed: player.speed + (z != null ? -4 : behind ? 16 : -14),
@@ -13377,17 +13421,31 @@ function gJumpTick(dt) {
    respiro; si una oleada se alarga, los enemigos se retiran. Nunca hay más de dos a la vez
    (tres en la ruta peligrosa). */
 const G_WAVES = {
-  highway: [['rammer'], ['rammer'], ['rammer', 'rammer']],
-  city:    [['gunner'], ['rammer'], ['gunner', 'rammer'], ['blade']],
-  bridge:  [['miner'], ['blade'], ['miner', 'rammer'], ['blade', 'gunner']],
-  tunnel:  [['armor'], ['rammer', 'blade'], ['armor', 'gunner']],
-  final:   [['heli']],
+  highway: [['rammer'], ['block', 'rammer'], ['rammer', 'rammer'], ['gunner', 'rammer'], ['block', 'rammer', 'rammer']],
+  city:    [['gunner', 'rammer'], ['blade'], ['block', 'gunner', 'rammer'], ['rammer', 'blade'], ['gunner', 'rammer', 'rammer']],
+  bridge:  [['miner', 'rammer'], ['blade', 'gunner'], ['block', 'miner', 'rammer'], ['blade', 'rammer', 'rammer']],
+  tunnel:  [['armor', 'rammer'], ['rammer', 'blade', 'gunner'], ['armor', 'gunner', 'rammer']],
+  final:   [['heli', 'rammer'], ['gunner', 'rammer']],
 };
-const G_WAVE = { REST: 3.5, REST_SAFE: 5.5, REST_DANGER: 2.5, MAX_T: 16, STAGGER: 1400 };
+const G_WAVE = { REST: 1.2, REST_SAFE: 2.4, REST_DANGER: 0.7, MAX_T: 14, STAGGER: 900 };
+/* turno de ataque: solo uno empieza a atacar a la vez, así los grupos presionan sin golpes imposibles */
+function gTurn(who) { if (G.turn !== who && G.turnT > 0) return false; G.turn = who; G.turnT = 1.1; return true; }
+/* bloqueador: se planta delante en tu carril y frena; cambia de carril o revientalo por detrás */
+function gBlockTick(e, dt) {
+  const v = e.state === 'warn' || e.state === 'ram' ? 1.5 : 6;
+  if (e.state !== 'retreat') e.x += clamp(player.x - e.x, -v * dt, v * dt);
+  if (e.state === 'approach' || e.state === 'shadow') {
+    if (Math.abs(e.x - player.x) < 1.4 && e.z < -8 && e.z > -17) { if (e.state !== 'shadow') { e.state = 'shadow'; e.t = 0; } if (e.t > e.wait && gTurn(e)) { e.state = 'warn'; e.t = 0; } }
+    else e.state = 'approach';
+  } else if (e.state === 'warn') { if (e.t > 0.8) { e.state = 'ram'; e.t = 0; } }
+  else if (e.state === 'ram') { if (e.t > 1.3) { e.state = 'retreat'; e.t = 0; } }
+  else if (e.t > 1.6) { e.state = 'approach'; e.t = 0; e.wait = rand(0.3, 0.8); }
+}
 function gAlive() { return spy.enemies.length + G.foes.filter(f => !f.dead && f.type !== 'agency').length; }
 function gSpawnFoe(type) {
   if (spy.phase !== 'ground' || G.boat || G.jump || (G.boss && !G.boss.dead)) return;
-  if (type === 'rammer') gSpawnRammer(gr() < 0.6);
+  if (type === 'rammer') gSpawnRammer(gr() < 0.4);
+  else if (type === 'block') gSpawnRammer(false).role = 'block';
   else if (type === 'blade') gFoeAdd('blade', { x: clamp(player.x + (gr() < 0.5 ? -5 : 5), -7, 7), z: 34, speed: player.speed + 14 });
   else if (type === 'armor') gFoeAdd('armor', { x: LANES[Math.floor(gr() * 4)], z: -120, speed: player.speed - 8 });
   else if (type === 'gunner') gFoeAdd('gunner', { x: LANES[Math.floor(gr() * 4)], z: -110, speed: player.speed - 12 });
@@ -13413,7 +13471,7 @@ function gDirector(dt) {
   if (G.tut) gTutTick(dt);
   gLeaveTick(dt);
   if (G.dock || G.jump || G.boat || (G.boss && !G.boss.dead)) return;
-  if (gAlive() > 0) {
+  if (gAlive() > (G.waveT > 4 && !G.tut ? 1 : 0)) {          // la siguiente oleada entra cuando queda uno
     G.waveT += dt;
     if (G.waveT > G_WAVE.MAX_T && !G.waveLeft) {
       G.waveLeft = true;
@@ -13435,7 +13493,6 @@ function gDirector(dt) {
   if (i >= list.length) i = Math.min(1, list.length - 1);     // si el tramo se alarga, repite sin la presentación
   G.waveI[S.id] = i + 1;
   let wave = list[i].slice();
-  if (!G.cur) wave = wave.slice(0, 1);                        // sin arma todavía: de uno en uno
   if (G.route === 'danger') wave.push('rammer');
   if (S.id === 'final' && d > G_BOSS_AT - 250) return;        // calma antes del camión
   wave.forEach((type, k) => { if (k === 0) gSpawnFoe(type); else spyLater(() => gSpawnFoe(type), k * G_WAVE.STAGGER); });
@@ -13490,14 +13547,15 @@ function gTutTick(dt) {
   else if (T.step === 1) {
     if (!T.spawned) { T.spawned = true; gSpawnRammer(true); }
     const e = spy.enemies[0];
-    if (e && e.z > 4) gCoach('A hunter is <b>behind you</b> · watch the <b>radar</b> at the top');
+    if (e && e.z > 4) gCoach('A hunter is <b>behind you</b> · the <b>arrow</b> below shows where');
+    else if (e && e.z < -5) gCoach('It is in front of you: hold <b>' + (IS_TOUCH ? 'FIRE' : 'F') + '</b> to shoot');
     else if (e && (e.state === 'shadow' || e.state === 'warn')) gCoach('It rams from the side · <b>BRAKE ↓</b> or hit it first: <b>' + (IS_TOUCH ? 'double-tap ◀ ▶' : 'Q / E · double-tap ← →') + '</b>');
     if (!e || T.t > 16) { T.done.rammer = true; T.step = 2; T.t = 0; }
   } else if (T.step === 2) {
     gCoach(spy.pieceCars.length ? 'Weapon van ahead · get <b>BEHIND</b> it, in its lane, to drive in' : 'Keep going · a <b>weapon van</b> is coming');
     if (T.done.dock) { T.step = 3; T.t = 0; }
   } else if (T.step === 3) {
-    gCoach('<b>' + (IS_TOUCH ? 'FIRE' : 'F / J / K') + '</b> to shoot · hold it: the gun spins up');
+    gCoach('Twin guns ready · keep <b>' + (IS_TOUCH ? 'FIRE' : 'F') + '</b> held: they spin up');
     if (T.t > 5) { gCoach(null); G.tut = null; save.spyTutDone = true; persist(); }
   }
 }
@@ -13525,12 +13583,12 @@ function gDamageFx(dt) {
   if (k < 0.5 && fxChance(k < 0.25 ? 14 : 7, dt)) emit({ x: player.x + rand(-0.3, 0.3), y: 1.1, z: -1.4, vx: rand(-0.4, 0.4), vy: rand(1, 2), vz: rand(4, 7), life: 1.1, max: 1.1, size: 0.6, grow: 2.4, r: k < 0.25 ? 0.18 : 0.42, g: k < 0.25 ? 0.18 : 0.42, b: k < 0.25 ? 0.2 : 0.45, add: false, grav: -0.5, drag: 1, world: true });
   if (k < 0.25 && fxChance(10, dt)) burst(player.x + rand(-0.4, 0.4), 1, -1.2, 1, { colors: [[1, 0.6, 0.1], [1, 0.3, 0], [1, 0.9, 0.4]], speed: 2, up: 3, life: 0.35, size: 0.45, spread: 0.2, grav: -2, vz: 5 });
 }
-function gDebris(n) {
-  const mats = [std({ color: 0x15171c, roughness: 0.6 }), std({ color: 0xc9ced6, metalness: 0.9, roughness: 0.2 }), basic({ color: 0xfff1c0 })];
+let _gDeb = null;
+function gDebris(n, x = player.x, z = 0) {
+  const D = _gDeb || (_gDeb = { geo: new THREE.BoxGeometry(1, 0.5, 1.4), mats: [std({ color: 0x15171c, roughness: 0.6 }), std({ color: 0xc9ced6, metalness: 0.9, roughness: 0.2 }), basic({ color: 0xfff1c0 })] });
   for (let i = 0; i < n; i++) {
-    const s = [0.5, 0.3, 0.25][i % 3];
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(s, s * 0.5, s * 1.4), mats[i % 3]);
-    mesh.position.set(player.x + rand(-0.8, 0.8), 1, rand(-1.5, 1.5)); scene.add(mesh);
+    const mesh = new THREE.Mesh(D.geo, D.mats[i % 3]); mesh.scale.setScalar([0.5, 0.3, 0.25][i % 3]);
+    mesh.position.set(x + rand(-0.8, 0.8), 1, z + rand(-1.5, 1.5)); scene.add(mesh);
     G.debris.push({ mesh, vx: rand(-6, 6), vy: rand(4, 8), vz: rand(2, 8), r: rand(-12, 12), t: 0 });
   }
   if (AudioSys.ready) AudioSys.tone(600, 0.12, { type: 'triangle', vol: 0.03, to: 200 });
@@ -13550,7 +13608,7 @@ function gDebrisTick(dt) {
 function gCamBias(dt) {
   const behind = spy.enemies.some(e => e.z > 3 && e.z < 45) || G.foes.some(f => !f.dead && f.z > 3 && f.z < 45);
   const ahead = (G.boss && !G.boss.dead) || G.foes.some(f => !f.dead && (f.type === 'heli' || f.type === 'gunner'));
-  const want = behind ? 7 : ahead ? -3 : (player.speed > P.maxSpeed * 0.9 ? -6 : 0);
+  const want = behind ? 3 : ahead ? -2 : 0;
   G.camBias += (want - G.camBias) * (1 - Math.exp(-dt * 1.6));
   const hWant = (G.boss && !G.boss.dead) ? 6 : gAlive() >= 3 ? 3 : 0;
   G.camH = (G.camH || 0) + (hWant - (G.camH || 0)) * (1 - Math.exp(-dt * 1.2));
@@ -13566,7 +13624,7 @@ function gHudBuild() {
   const host = document.getElementById('hud');
   const el = document.createElement('div'); el.id = 'gspy';
   el.innerHTML = `
-    <div class="g-top"><div class="g-radar"><canvas id="g-radar" width="240" height="72"></canvas><span>REAR</span></div><div class="g-sec" id="g-sec"></div><div class="g-chain" id="g-chain"></div></div>
+    <div class="g-top"><div class="g-sec" id="g-sec"></div><div class="g-chain" id="g-chain"></div></div>
     <div class="g-ban" id="g-ban"><b></b><small></small></div>
     <div class="g-medal" id="g-medal"></div>
     <div class="g-coach" id="g-coach"></div>
@@ -13574,7 +13632,7 @@ function gHudBuild() {
     <div class="g-chase" id="g-chase"><small>CATCH IT</small><b id="g-chase-t">15</b></div>
     <div class="g-wind" id="g-wind"></div>
     <div class="g-route" id="g-route"></div>
-    <div id="g-pops"></div>`;
+    <div id="g-pops"></div><div id="g-rear">${'<i></i>'.repeat(5)}</div>`;
   host.appendChild(el);
   H.el = el;
   H.pops = [];
@@ -13618,7 +13676,7 @@ function gHudTick() {
     document.getElementById('g-sec').innerHTML = `<small>${G.sec + 1}/${G_SECTIONS.length}</small> ${S.name}${G.route === 'danger' ? ' <em>DANGER ×2</em>' : G.route === 'safe' ? ' <i>SAFE</i>' : ''}`;
   });
   if (G.swBtn && G.cur) _gSet('swi', G.cur, () => { G.swBtn.querySelector('i').style.backgroundImage = `url(${gIconURL(G_WEAPON[G.cur].icon)})`; });
-  gRadarDraw();
+  gRearDraw();
 }
 function gHudPing(id) { const e = document.getElementById(id === 'oil' ? 'g-oil' : id === 'smoke' ? 'g-smoke' : 'g-' + id); if (!e) return; e.classList.remove('ping'); void e.offsetWidth; e.classList.add('ping'); }
 function gBanner(title, sub, color, dur, big) {
@@ -13672,24 +13730,17 @@ function gEdgeEl() {
   }
   return G.edgeEl;
 }
-/* radar trasero: lo que viene por detrás (cámara cenital = no se ve) */
-function gRadarDraw() {
-  const c = document.getElementById('g-radar'); if (!c) return;
-  const g = c.getContext('2d'), W = c.width, H = c.height;
-  g.clearRect(0, 0, W, H);
-  g.fillStyle = 'rgba(8,10,30,0.82)'; g.fillRect(0, 0, W, H);
-  g.strokeStyle = 'rgba(0,240,255,0.25)'; g.lineWidth = 1;
-  for (const lx of LANES) { const x = W / 2 + (lx - player.x) / 16 * W; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
-  g.fillStyle = '#00f0ff'; g.fillRect(W / 2 - 5, 2, 10, 7);
-  const dot = (x, z, col, big, blink) => {
-    if (z < 2 || z > 70) return;
-    const px = W / 2 + (x - player.x) / 16 * W, py = 6 + (z / 70) * (H - 10);
-    if (blink && Math.floor(simTime * 8) % 2) return;
-    g.fillStyle = col; g.beginPath(); g.arc(px, py, big ? 5 : 4, 0, 7); g.fill();
-  };
-  spy.enemies.forEach(e => dot(e.x, e.z, '#ff3b5c', false, e.state === 'warn'));
-  G.foes.forEach(f => { if (!f.dead) dot(f.x, f.z, f.type === 'agency' ? '#4a8bff' : f.type === 'blade' ? '#c070ff' : '#ff8a1a', f.type === 'armor', f.state === 'attack'); });
-  traffic.forEach(v => { if (!v.knock) dot(v.x, v.z, 'rgba(255,255,255,0.45)'); });
+/* flechas en el borde inferior: enemigos que vienen por detrás, fuera de cámara */
+function gRearDraw() {
+  const box = document.getElementById('g-rear'); if (!box) return;
+  const l = [...spy.enemies.map(e => ({ x: e.x, z: e.z, c: '#ff3b5c', hot: e.state === 'warn' })),
+    ...G.foes.filter(f => !f.dead).map(f => ({ x: f.x, z: f.z, c: f.type === 'agency' ? '#4a8bff' : f.type === 'blade' ? '#c070ff' : '#ff8a1a', hot: f.state === 'attack' }))].filter(o => o.z > 7 && o.z < 70);
+  [...box.children].forEach((el, i) => {
+    const o = l[i]; el.style.display = o ? 'block' : 'none'; if (!o) return;
+    _av.set(o.x, 0, 5).project(camera);
+    el.style.left = clamp((_av.x + 1) * 50, 6, 94) + '%'; el.style.color = o.c; el.className = o.hot ? 'hot' : '';
+    el.style.transform = `translateX(-50%) scale(${(1.5 - o.z / 70).toFixed(2)})`;
+  });
 }
 
 /* =====================================================================
@@ -13706,6 +13757,7 @@ function gTick(dt) {
   if (G.calm > 0) G.calm -= dt;
   if (G.vanBackT > 0) G.vanBackT -= dt;
   if (G.shuntCd > 0) G.shuntCd -= dt;
+  if (G.turnT > 0) G.turnT -= dt;
   if (G.shuntT > 0) G.shuntT -= dt;
   if (G.chainT > 0) { G.chainT -= dt; if (G.chainT <= 0) G.chain = 0; }
   if (G.oil < GS.OIL_MAX + (gUp('oil') >= 2 ? 1 : 0) && (G.oilT -= dt) <= 0) { G.oil++; G.oilT = G.oil < GS.OIL_MAX ? GS.OIL_RECHARGE - gUp('oil') * 2 : 0; }
@@ -13737,6 +13789,8 @@ function gTick(dt) {
   gDarkTick(dt);
   gDamageFx(dt);
   gDebrisTick(dt);
+  gWreckTick(dt);
+  gSeparate(dt);
   run.score = spy.score;            // el marcador de arriba muestra la puntuación de la misión
   gHudTick();
 }
@@ -13781,6 +13835,7 @@ function gFieldClear() {
   G.haz.forEach(h => { if (h.mesh && h.mesh.parent) h.mesh.parent.remove(h.mesh); if (h.car) G.root.remove(h.car.root); }); G.haz = [];
   G.shots.forEach(s => scene.remove(s.mesh)); G.shots = [];
   G.debris.forEach(d => scene.remove(d.mesh)); G.debris = [];
+  G.wrecks.forEach(w => scene.remove(w.root)); G.wrecks = [];
   if (G.boss) { G.root.remove(G.boss.m.root); G.boss = null; }
   if (G.chase) { G.chase = null; }
   G.dark = 0; G.cycleT = null; G.wind = 0; G.gust = null; G.dock = null;
@@ -16408,8 +16463,9 @@ function spyCamera(dt) {
   } else {
     const x = player.x * 0.5, cb = spy.phase === 'ground' ? gCamBias(dt) : { z: 0, h: 0, y: 0 };
     const port = camera.aspect < 0.8 ? 1 : 0;
-    _spCamPos.set(x, 36 + cb.h + cb.y * 0.6 + port * 3, 12 + cb.z + port * 5); _spCamLook.set(x, cb.y * 0.5, -8 + cb.z * 0.8 + port * 7);
-    c.fov = 62;
+    const sf = clamp((player.speed - 20) / (P.maxSpeed - 20), 0, 1.15);
+    if (port) { _spCamPos.set(x, 34 + cb.h + cb.y * 0.6, 19 + cb.z); _spCamLook.set(x, cb.y * 0.5, -4 + cb.z * 0.8); c.fov = 62; }
+    else { _spCamPos.set(x, lerp(19, 25, sf) + cb.h + cb.y * 0.6, lerp(14, 17, sf) + cb.z); _spCamLook.set(x, cb.y * 0.5, lerp(-8, -11, sf) + cb.z); c.fov = lerp(c.fov, lerp(56, 61, sf) + (player.nitroOn && !save.settings.reducedMotion ? 5 : 0), 1 - Math.exp(-4 * dt)); }
   }
   if (c.snap || state === 'countdown' || !spy.camInit) {
     c.pos.copy(_spCamPos); c.look.copy(_spCamLook); spy.camInit = true; c.snap = false;
@@ -16451,7 +16507,7 @@ function spyPieceIndicator() {
   const col = '#' + SPY.PIECE_COLORS[p.pieceIndex].toString(16).padStart(6, '0');
   const ahead = p.z < 0;
   _spInd.style.display = 'flex';
-  _spInd.style.top = ahead ? '92px' : 'auto';
+  _spInd.style.top = ahead ? 'calc(70px + env(safe-area-inset-top))' : 'auto';
   _spInd.style.bottom = ahead ? 'auto' : '150px';
   _spInd.style.left = clamp(50 + (p.x - player.x) * 3, 20, 80) + '%';
   _spInd.style.borderColor = col; _spInd.style.color = col;
@@ -16690,9 +16746,6 @@ body.spy-air #hud .speedo, body.spy-air #drive-coach, body.spy-air .combo { disp
 #gspy { position:absolute; inset:0; pointer-events:none; display:none; z-index:11; }
 body.spy-air #gspy, body.spy-cine #gspy { display:none !important; }
 .g-top { position:absolute; top:calc(10px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:4px; }
-.g-radar { position:relative; width:min(240px, 44vw); border-radius:10px; overflow:hidden; border:1px solid rgba(0,240,255,.35); box-shadow:0 4px 18px rgba(0,0,0,.35); }
-.g-radar canvas { display:block; width:100%; height:auto; }
-.g-radar span { position:absolute; right:6px; top:3px; font-size:8px; font-weight:900; letter-spacing:.2em; color:rgba(0,240,255,.7); }
 .g-sec { font-size:10px; font-weight:900; letter-spacing:.18em; color:#fff; text-shadow:0 1px 0 rgba(5,4,15,.9); white-space:nowrap; }
 .g-sec small { color:rgba(255,255,255,.55); margin-right:4px; } .g-sec em { font-style:normal; color:#ff3b5c; } .g-sec i { font-style:normal; color:#3dff8a; }
 .g-ban { position:absolute; top:calc(150px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); text-align:center; opacity:0; width:min(92vw, 640px); }
@@ -16777,11 +16830,7 @@ body.spy-mode #drive-coach, body.spy-mode .combo, body.spy-mode.g-on #toasts { d
   body.spy-mode #spyhud .spy-energy { margin-bottom:0; }
   body.spy-mode #spyhud .spy-ebar { width:84px; }
   body.spy-mode #spyhud .g-slots { margin:7px 0 0; }
-  .g-top { left:auto; right:calc(10px + env(safe-area-inset-right)); transform:none; align-items:flex-end; top:calc(72px + env(safe-area-inset-top)); }
-  .g-radar { width:38vw; }
-  .g-ban { top:calc(240px + env(safe-area-inset-top)); }
-  .g-boss { top:calc(176px + env(safe-area-inset-top)); }
-  .g-chase { top:calc(236px + env(safe-area-inset-top)); }
+  .g-top { left:auto; right:calc(12px + env(safe-area-inset-right)); transform:none; align-items:flex-end; top:calc(82px + env(safe-area-inset-top)); }
   .g-wind { top:calc(300px + env(safe-area-inset-top)); font-size:18px; }
   .g-medal { top:calc(306px + env(safe-area-inset-top)); }
   .g-coach { bottom:auto; top:calc(180px + env(safe-area-inset-top)); font-size:12px; }
@@ -16882,6 +16931,40 @@ body.spy-air .tbtn.spy-fire.on { background:rgba(125,249,255,.35); box-shadow:0 
   .sa-boss { top:calc(84px + env(safe-area-inset-top)); width:calc(100vw - 28px); }
   .sa-score b { font-size:24px; }
   .sa-wave b { font-size:24px; }
+}
+/* ---- Spy fase 1: pantalla limpia ---- */
+#spyhud .spy-pieces, #spyhud .spy-weapon, #spyhud .spy-key { display:none; }
+#spyhud .spy-energy { margin-bottom:0; } #spyhud .g-slots { margin:8px 0 0; }
+#spyhud { top:calc(124px + env(safe-area-inset-top)); transform:none; padding:9px 11px; }
+#g-rear { position:absolute; left:0; right:0; bottom:calc(10px + env(safe-area-inset-bottom)); height:26px; }
+#g-rear i { position:absolute; bottom:0; display:none; width:0; height:0; border:15px solid transparent; border-top:0; border-bottom:22px solid currentColor; filter:drop-shadow(0 0 7px currentColor) drop-shadow(0 1px 1px #000); }
+#g-rear i.hot { animation:saBlink .25s steps(2) infinite; }
+body.spy-mode.g-on .curve-warn { display:none !important; } body.spy-mode.g-on #driftlive { top:auto !important; bottom:24% !important; font-size:16px !important; }
+.g-sec { font-size:13px; padding:4px 12px; border-radius:10px; background:rgba(8,10,30,.62); }
+.g-ban { top:calc(116px + env(safe-area-inset-top)); padding:8px 0 10px; background:radial-gradient(closest-side, rgba(8,10,30,.78), rgba(8,10,30,.45) 60%, rgba(8,10,30,0)); }
+.g-coach { bottom:auto; top:calc(196px + env(safe-area-inset-top)); }
+.g-boss { top:calc(70px + env(safe-area-inset-top)); }
+.g-medal { left:auto; right:calc(14px + env(safe-area-inset-right)); top:calc(176px + env(safe-area-inset-top)); transform:none; }
+.g-medal.go { animation-name:gMed; } @keyframes gMed { 0% { opacity:0; transform:translateX(30px); } 10%, 80% { opacity:1; transform:none; } 100% { opacity:0; } }
+.g-chase { top:calc(84px + env(safe-area-inset-top)); }
+body.spy-mode.g-on:not(.spy-air) .hud-bottom { left:auto; right:calc(14px + env(safe-area-inset-right)); bottom:calc(14px + env(safe-area-inset-bottom)); transform:none; }
+@media (pointer:coarse) { .g-slot em { display:none; } }
+@media (orientation:landscape) and (pointer:coarse) {
+  #spyhud { top:calc(56px + env(safe-area-inset-top)); padding:7px 9px; }
+  .g-ban { top:calc(84px + env(safe-area-inset-top)); } .g-ban b { font-size:18px; } .g-ban.big b { font-size:24px; } .g-coach { top:calc(132px + env(safe-area-inset-top)); font-size:12px; }
+  #spy-ind { font-size:11px; padding:3px 9px; top:calc(46px + env(safe-area-inset-top)) !important; }
+  body.spy-mode.g-on:not(.spy-air) .hud-bottom { right:auto; left:calc(12px + env(safe-area-inset-left)); bottom:calc(116px + env(safe-area-inset-bottom)); transform:scale(.72); transform-origin:left bottom; }
+  body.spy-mode.g-on:not(.spy-air) #touch .tgroup:last-child { display:grid; grid-template-columns:repeat(3, 76px); gap:8px; }
+  body.spy-mode.g-on:not(.spy-air) #touch .tgroup:last-child .tbtn { width:76px; height:76px; border-radius:20px; font-size:12px; }
+  body.spy-mode.g-on:not(.spy-air) #touch .tgroup:last-child .tbtn.g-aux { height:48px; border-radius:14px; font-size:10px; }
+  body.spy-mode.g-on:not(.spy-air) #touch .tbtn.spy-fire { order:1; background:rgba(255,59,92,.25); } body.spy-mode.g-on:not(.spy-air) #touch .tbtn.brake { order:2; } body.spy-mode.g-on:not(.spy-air) #touch .tbtn.nitro { order:3; }
+}
+@media (orientation:portrait) and (pointer:coarse) {
+  body.spy-mode.g-on:not(.spy-air) .hud-bottom { right:auto; left:calc(12px + env(safe-area-inset-left)); bottom:calc(128px + env(safe-area-inset-bottom)); transform:scale(.8); transform-origin:left bottom; }
+  body.spy-mode.g-on #driftlive { bottom:30% !important; }
+  #spy-ind { top:calc(148px + env(safe-area-inset-top)) !important; }
+  .g-ban { top:calc(184px + env(safe-area-inset-top)); } .g-coach { top:calc(262px + env(safe-area-inset-top)); } .g-medal { top:calc(318px + env(safe-area-inset-top)); } .g-boss { top:calc(150px + env(safe-area-inset-top)); } .g-chase { top:calc(122px + env(safe-area-inset-top)); }
+  #g-rear { bottom:calc(226px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion:reduce) { .sa-warn b, .sa-cells.low i.on, .sa-bname em.p3 { animation:none; } }
 #spy-ind { position:absolute; transform:translateX(-50%); display:none; align-items:center; gap:6px; padding:6px 12px; border:2px solid; border-radius:14px; background:rgba(8,10,30,.8); font-weight:800; font-size:13px; letter-spacing:.05em; z-index:12; pointer-events:none; animation:spyIndPulse .8s ease-in-out infinite alternate; white-space:nowrap; }
@@ -18052,7 +18135,7 @@ const Drift = (() => {
   warn.style.cssText = 'position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:30;pointer-events:none;opacity:0;transition:opacity .25s;' +
     "font-family:'Orbitron',sans-serif;font-weight:900;letter-spacing:.14em;text-align:center;text-shadow:0 0 14px currentColor";
   const live = document.createElement('div');
-  live.id = 'driftlive';
+  live.id = 'driftlive'; warn.className = 'curve-warn';
   live.style.cssText = 'position:fixed;left:50%;top:31%;transform:translateX(-50%);z-index:30;pointer-events:none;opacity:0;transition:opacity .15s;' +
     "font-family:'Orbitron',sans-serif;font-weight:900;font-size:clamp(18px,4.2vw,30px);letter-spacing:.1em;color:#ffd23f;text-shadow:0 0 16px #ff7a3c";
   document.body.appendChild(warn); document.body.appendChild(live);
@@ -18283,8 +18366,9 @@ window.__nsPolish.race = race;
         else {
           float bz = min(v.z + 18.0, 0.0); vec4 u = v; u.xy -= bNow * bz * bz;
           w = uCamW * u; vec3 mv = vec3(0.0, 0.0, uScroll);
-          if (w.y > 0.04) for (int i = 0; i < ${MOV}; i++) { if (i >= mN) break;
-            vec4 b = mBox[i]; if (abs(w.x - b.x) < b.z && abs(w.z - b.y) < b.w && w.y < mMov[i].w) { mv = mMov[i].xyz; still = 1.0; break; } }
+          for (int i = 0; i < ${MOV}; i++) { if (i >= mN) break;
+            vec4 b = mBox[i]; if (w.y < 0.04 && mMov[i].w < 50.0) continue; // el asfalto no se mueve con los coches; bajo una explosión (altura 99) sí, o el fuego se borraría
+            if (abs(w.x - b.x) < b.z && abs(w.z - b.y) < b.w && w.y < mMov[i].w) { mv = mMov[i].xyz; still = 1.0; break; } }
           p = pView * vec4(w.xyz - mv, 1.0);
           bz = min(p.z + 18.0, 0.0); p.xy += bPrev * bz * bz;
         }
@@ -18517,8 +18601,9 @@ window.__nsPolish.race = race;
           m.fragmentShader = 'uniform float uHdr, uFlow, uAmb; uniform sampler2D tV; uniform vec2 uRes;\n' + NOISE.replace('varying vec3 vNsP; uniform vec3 uNsG;', '') + fs.replace(/}\s*$/, `
   if (uHdr > 0.5) { vec2 uv = gl_FragCoord.xy / uRes; float w = 1.0 / gl_FragCoord.w; vec3 q = vec3((uv - 0.5) * w * vec2(uRes.x / uRes.y, 1.0) * 1.2, w + uFlow) * 1.7;
     float n = nsn3(q) * 0.65 + nsn3(q * 2.7) * 0.35, sd = texture2D(tV, uv).z;
-    gl_FragColor.a = pow(gl_FragColor.a, 1.5) * smoothstep(0.42, 0.95, n + (1.0 - d) * 0.5) * clamp((sd - w + 0.25) / 0.9, 0.0, 1.0);
-    gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(2.2)) * (0.6 + 0.8 * n) * uAmb; }
+    float fire = smoothstep(0.4, 0.7, vColor.r - vColor.b); // el fuego es denso y da su propia luz: ni se deshilacha ni se apaga de noche
+    gl_FragColor.a = mix(pow(gl_FragColor.a, 1.5) * smoothstep(0.42, 0.95, n + (1.0 - d) * 0.5), min(gl_FragColor.a * 1.7, 1.0) * (0.55 + 0.6 * n), fire) * clamp((sd - w + 0.25) / 0.9, 0.0, 1.0);
+    gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(2.2)) * (0.6 + 0.8 * n) * mix(uAmb, 2.4, fire); }
 }`);
           m.needsUpdate = true; done.set(m, () => { m.fragmentShader = fs; }); return;
         }
@@ -18580,6 +18665,7 @@ window.__nsPolish.race = race;
       };
       scene.children.forEach(o => visit(o, o !== playerModel.root));
       list.sort((a, b) => b.z - a.z);
+      if (spy.mode && !spy.inAir) (G.fires || []).slice(-4).forEach(f => list.unshift({ x: f.x, z: f.z - 3, hx: 4.5 * f.k, hz: 6.5 * f.k, dx: 0, dy: 0, dz: 0, top: 99 }));
       const u = mVel.uniforms, n = u.mN.value = Math.min(MOV, list.length);
       for (let i = 0; i < n; i++) { const m = list[i]; u.mBox.value[i].set(m.x, m.z, m.hx, m.hz); u.mMov.value[i].set(m.dx, m.dy, m.dz, m.top); }
     }
@@ -18759,6 +18845,7 @@ window.__nsPolish.race = race;
         },
       };
       const _kn = knockVehicle; knockVehicle = function (v, dir) { _kn(v, dir); if (on) F.knock(v, dir); };
+      const _gw = gWreck; gWreck = function (m, x, z, vx) { _gw(m, x, z, vx); if (on) { F.knock({ model: { body: m.root, halfL: 2.4 }, x, z }, Math.sign(vx || x - player.x) || 1); wave(x, 0.9, z, 0.016); } };
       const _cr = crash; crash = function (v, dir) { _cr(v, dir); if (on && !spy.mode && playerModel) F.crash(v, dir); };
       const _nm = nearMiss; nearMiss = function (v, gap) { _nm(v, gap); if (on) F.near(v); };
       const _up = updateParticles; updateParticles = function (dt, adv) { _up(dt, adv); if (on) F.update(dt, adv); };
