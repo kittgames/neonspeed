@@ -7561,7 +7561,7 @@ function update(realDt) {
     if (crashT > 1.9) endRun();
   } else if (state === 'gameover') {
     player.speed = damp(player.speed, 0, 3, dt); ws = player.speed;
-  }
+  } else if (state === 'replay') ws = Replay.step(dt);
   const gi = gearInfo(player.speed / P.maxSpeed);
   if (state === 'playing' && gi.gear > player.gear) {
     AudioSys.sfx('shift');
@@ -7609,7 +7609,7 @@ function update(realDt) {
   updateCamera(realDt);
   // Quality sampling uses the uncapped frame time in frame().
 
-  const inGame = state === 'playing' || state === 'countdown';
+  const inGame = state === 'playing' || state === 'countdown' || state === 'replay';
   AudioSys.engine(inGame, player.speed / P.maxSpeed, inGame && !player.brake ? (player.nitroOn ? 1 : 0.6) : 0.1, player.nitroOn, player.wall, state === 'countdown' ? 0.15 + Math.random() * 0.05 : player.gearT);
   if (state !== 'menu' && state !== 'garage' && state !== 'missions') updateHUD();
 }
@@ -9765,7 +9765,7 @@ function racePitPlayer(dt) {
     else player.speed = v > FUEL.CRUISE ? Math.max(FUEL.CRUISE, v - 16 * dt) : Math.min(FUEL.CRUISE, v + 14 * dt);
     if (input.brake && !p.sq && v > 12) { p.sq = true; AudioSys.sfx('screech'); }
     if (player.speed < 0.4 && left <= 5) {
-      const e = Math.abs(left); p.grade = p.over ? 'slow' : e < 1.8 ? 'perfect' : 'good'; p.ph = 'fill'; p.t = 0; p.f0 = race.fuel; player.speed = 0;
+      const e = Math.abs(left); p.grade = p.over ? 'slow' : e < 1.8 ? 'perfect' : 'good'; p.ph = 'fill'; p.t = 0; p.f0 = race.fuel; player.speed = 0; run.stops = (run.stops || 0) + 1; if (p.grade === 'perfect') Contracts.add('pits');
       AudioSys.sfx(p.grade === 'perfect' ? 'power' : 'beep');
       toast(p.grade === 'perfect' ? 'PERFECT STOP' : p.grade === 'good' ? 'GOOD STOP' : 'OVERSHOT', p.grade === 'perfect' ? 'fast hose' : p.grade === 'good' ? 'stop closer for a faster hose' : 'slow hose', p.grade === 'slow' ? '#ff3b5c' : p.grade === 'good' ? '#ffd23f' : '#3dff8a');
     }
@@ -18260,7 +18260,7 @@ const Drift = (() => {
     const pts = Math.round(D.pts / 10) * 10;
     D.pts = 0; D.t = 0; live.style.opacity = 0;
     if (pts < 50) return;
-    addScore(pts);
+    addScore(pts); Contracts.add('drift', pts); Replay.mark(Math.min(70, pts / 16), 'DRIFT ' + pts);
     player.nitro = Math.min(100, player.nitro + Math.min(35, pts / 30));
     if (!player.wall) player.speed += clamp(pts / 110, 1, 7); // salida del derrape: empujón que se pierde solo
     run.combo++; run.comboTimer = 3.2; run.bestCombo = Math.max(run.bestCombo, run.combo);
@@ -19052,8 +19052,8 @@ const Feel = (() => {
   const readPad = () => {
     const p = navigator.getGamepads ? [...navigator.getGamepads()].find(q => q && q.connected) : null;
     const b = i => !!(p && p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.4)), ax = p ? p.axes[0] || 0 : 0;
-    const n = { left: ax < -0.35 || b(14), right: ax > 0.35 || b(15), brake: b(1) || b(6), nitro: b(0) || b(4) || b(7), pause: b(9) };
-    for (const k in n) if (n[k] !== !!pad[k]) { if (k !== 'pause') input[k] = n[k]; else if (n[k]) pauseGame(); } // solo los cambios: no pisa al teclado
+    const n = { left: ax < -0.35 || b(14), right: ax > 0.35 || b(15), brake: b(1) || b(6), nitro: b(0) || b(4) || b(7), pause: b(9), bank: b(2) || b(3) };
+    for (const k in n) if (n[k] !== !!pad[k]) { if (k === 'bank') { if (n[k]) Pot.bank(); } else if (k !== 'pause') input[k] = n[k]; else if (n[k]) pauseGame(); } // solo los cambios: no pisa al teclado
     pad = n;
   };
   F.tick = dt => {
@@ -19094,8 +19094,8 @@ const Feel = (() => {
   };
   // --- avisos: uno grande a la vez; lo pequeño, junto al coche ---
   const BIG = 3, SKILL = 2, SMALL = 1, DUR = 1300;
-  const small = /^(NEAR MISS|ON THE EDGE|BUMP|SLIPSTREAM|CONES|DRIFT$|DRIFT LOST|GOOD STOP|AQUAPLANING|⛽ \+|👻 YOU PASSED|⚔️ EVEN|🔥 BLAZE SPUN|DODGED|CLEAN EXIT)/;
-  const big = /^(🚨|🚧|🚁|🔀|⛽ FUEL|⚠|💥|⚡|LOW FUEL|OUT OF FUEL|SPIN OUT|SHIELD|CHECKPOINT|🏁|⚔️ RONIN|ROADWORKS|BOSS|PIT LANE)/;
+  const small = /^(NEAR MISS|ON THE EDGE|BUMP|SLIPSTREAM|CONES|DRIFT$|DRIFT LOST|GOOD STOP|AQUAPLANING|⛽ \+|👻 YOU PASSED|⚔️ EVEN|🔥 BLAZE SPUN|DODGED|CLEAN EXIT|POT LOST)/;
+  const big = /^(🚨|🚧|🚁|🔀|⛽ FUEL|⚠|💥|⚡|LOW FUEL|OUT OF FUEL|SPIN OUT|SHIELD|CHECKPOINT|🏁|⚔️ RONIN|BANK IT OR|CONTRACT DONE|ROADWORKS|BOSS|PIT LANE)/;
   const pop = document.createElement('div'); pop.id = 'carpop'; document.body.appendChild(pop);
   const v3 = new THREE.Vector3(), queue = [];
   let cur = null, timer = 0, popT = 0;
@@ -19268,6 +19268,294 @@ const FinalKm = (() => {
   const _cl = raceCleanup; raceCleanup = function () { _cl(); FinalKm.tick(); };
 }
 window.__nsPolish.Race2 = { PACE, CHARS, raceFinal, raceRoom, charHit };
+/* =====================================================================
+   MOTIVOS PARA VOLVER: bote del combo, contratos con piezas visibles y
+   repetición del mejor momento
+   ===================================================================== */
+/* ---------- bote: guardarlo o jugárselo al doble ---------- */
+// Paga monedas y no puntos: así no altera el ranking ni el reto diario.
+const Pot = (() => {
+  const level = () => Math.min(6, Math.floor((run && run.combo || 0) / 3)), value = l => l ? 10 * 2 ** (l - 1) : 0;
+  const el = document.createElement('button'); el.id = 'potbtn'; el.type = 'button';
+  (IS_TOUCH ? document.querySelector('#touch .tgroup:last-child') : $('combo')).appendChild(el);
+  let lv = 0;
+  const bank = () => {
+    const v = value(lv); if (!v || state !== 'playing') return;
+    if (race.active) race.coins += v; else run.bonusCoins += v;
+    if (run.combo >= 6) Contracts.add('bank');
+    Replay.mark(18 + v / 4, `${v} COINS BANKED`);
+    lv = 0; run.combo = 0; el.classList.remove('on');
+    AudioSys.sfx('buy'); buzz([15, 25, 15]); toast('BANKED!', `+${v} 🪙`, '#ffd23f');
+    burst(player.x, 1.4, 0, 20, { color: [1, 0.8, 0.25], speed: 6, up: 6, life: 0.6, size: 0.55, spread: 0.6, grav: 8 });
+  };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); bank(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && !spy.mode) bank(); });
+  return {
+    bank, get level() { return lv; }, value,
+    tick() {
+      const l = state === 'playing' && !spy.mode ? level() : state === 'paused' ? lv : 0;
+      if (l === lv) return;
+      if (l > lv) {
+        const top = l === 6;
+        el.innerHTML = `<b>${IS_TOUCH ? '' : '<kbd>E</kbd>'}BANK ${value(l)} 🪙</b><small>${top ? 'MAX POT' : `or ×${(l + 1) * 3} = ${value(l + 1)}`}</small>`;
+        el.classList.add('on'); el.classList.remove('up'); void el.offsetWidth; el.classList.add('up');
+        if (lv) AudioSys.tone(440 * 2 ** (l / 4), 0.16, { type: 'triangle', vol: 0.09 });
+        if (l === 1 && (save.potHint || 0) < 3) { save.potHint = (save.potHint || 0) + 1; persist(); toast('BANK IT OR RISK IT', IS_TOUCH ? 'tap BANK · or go on and double it' : 'E = bank · or go on and double it', '#ffd23f'); }
+      } else {
+        el.classList.remove('on');
+        if (lv > 1 && state === 'playing') { toast('POT LOST', `−${value(lv)} 🪙`, '#ff3b5c'); AudioSys.sfx('error'); }
+      }
+      lv = l;
+    },
+  };
+})();
+/* ---------- contratos ---------- */
+const KIT = {
+  roof: { bar: 'LIGHT BAR', crown: 'GOLD CROWN' }, wing: { drift: 'NEON WING', gold: 'GOLD WING' }, rear: { pipes: 'GOLD PIPES', neon: 'NEON DIFFUSER' },
+};
+const Contracts = (() => {
+  const LIST = [
+    { id: 'pits', n: 3, text: 'Make 3 perfect stops at the gas stations', slot: 'roof', part: 'bar' },
+    { id: 'bank', n: 1, text: 'Bank a combo of ×6 or more', slot: 'rear', part: 'pipes' },
+    { id: 'drift', n: 10000, text: 'Score 10,000 drift points', slot: 'wing', part: 'drift' },
+    { id: 'nova', n: 1, text: 'Reach the podium ahead of 👑 NOVA', slot: 'roof', part: 'crown' },
+    { id: 'fuel', n: 1, text: 'Reach the podium with only 2 gas stops', slot: 'rear', part: 'neon' },
+    { id: 'win', n: 3, text: 'Win 3 races', slot: 'wing', part: 'gold' },
+  ];
+  const data = () => { const c = save.contracts; return c && c.p && Array.isArray(c.done) ? c : (save.contracts = { p: {}, done: [] }); };
+  const has = (slot, part) => LIST.some(c => c.slot === slot && c.part === part && data().done.includes(c.id));
+  const open = () => LIST.filter(c => !data().done.includes(c.id)).slice(0, 3);
+  let last = null;
+  const card = (c, done) => {
+    const v = done ? c.n : Math.min(c.n, data().p[c.id] || 0);
+    return `<div class="card mission ${done ? 'done' : ''}" style="cursor:default"><div class="info"><div class="name">${c.text}</div><div class="prog"><i style="width:${v / c.n * 100}%"></i></div><div class="ptxt">${fmt(v)} / ${fmt(c.n)}</div></div><span class="ct-part">${done ? '✔' : '🔧'} ${KIT[c.slot][c.part]}</span></div>`;
+  };
+  return {
+    LIST, has, data, reset() { last = null; },
+    add(id, k = 1) {
+      const c = open().find(x => x.id === id); if (!c || spy.mode) return; // solo cuentan los tres contratos activos
+      const d = data(); d.p[id] = Math.min(c.n, (d.p[id] || 0) + k); if (!last || !last.done) last = { c };
+      if (d.p[id] >= c.n) {
+        d.done.push(id); last = { c, done: true };
+        const car = save.selected, t = tuneOf(car); t[c.slot] = c.part; save.tuning[car] = t;
+        if (run.setup && run.setup.car === car && !run.challenge) applyTuning(car, t);
+        toast('CONTRACT DONE', `${KIT[c.slot][c.part]} fitted`, '#3dff8a'); AudioSys.sfx('mission');
+      }
+      persist();
+    },
+    line() {
+      const c = last ? last.c : open()[0]; if (!c || spy.mode) return '';
+      return last && last.done ? `🔧 CONTRACT DONE · <b>${KIT[c.slot][c.part]}</b> fitted to your car` : `🔧 ${c.text}: <b>${fmt(data().p[c.id] || 0)}/${fmt(c.n)}</b> → ${KIT[c.slot][c.part]}`;
+    },
+    html() { const n = data().done.length; return `<div class="ms-head">CONTRACTS<span>${n}/${LIST.length} done · each one unlocks a visible car part</span></div>` + open().map(c => card(c)).join('') + LIST.filter(c => data().done.includes(c.id)).map(c => card(c, true)).join(''); },
+    tuneHtml(id) {
+      const t = tuneOf(id), names = { roof: 'ROOF', wing: 'WING', rear: 'REAR' };
+      return Object.keys(KIT).map(s => {
+        const locked = LIST.filter(c => c.slot === s && !has(s, c.part));
+        const chips = [['none', 'NONE'], ...Object.entries(KIT[s])].map(([v, l]) => { const ok = v === 'none' || has(s, v); return `<button class="chip-opt ${(t[s] || 'none') === v ? 'on' : ''}" data-action="tune" data-g="${s}" data-v="${v}" ${ok ? '' : 'disabled'}>${ok ? '' : '🔒 '}${l}</button>`; }).join('');
+        return tuneCard(names[s], locked.map(c => `🔒 ${KIT[s][c.part]}: ${c.text}`).join('<br>') || 'Contract parts, free on every car.', null, `<div class="chips">${chips}</div>`, id);
+      }).join('');
+    },
+  };
+})();
+/* ---------- piezas en el coche ---------- */
+const kitGold = envMat(std({ color: col(0xffc21a), metalness: 0.85, roughness: 0.25, emissive: col(0xffa200), emissiveIntensity: 0.22 })), kitBlack = MAT.trim;
+const kitNeon = (r, g, b) => basic({ color: new THREE.Color(r, g, b) }), kitPink = kitNeon(2, 0.25, 1.5), kitCyan = kitNeon(0.1, 1.5, 2), kitAmber = kitNeon(2.2, 1, 0.1);
+function kitDims(m) { // techo, maletero y parte trasera de cada carrocería
+  if (m._kd) return m._kd;
+  const v = new THREE.Vector3(), pts = [];
+  m.body.children.forEach(c => { if (!c.isMesh || !c.geometry.attributes.position) return; c.updateMatrix(); const p = c.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(c.matrix); pts.push([v.x, v.y, v.z]); } });
+  const back = pts.reduce((a, p) => Math.max(a, p[2]), 0), top = f => pts.reduce((a, p) => f(p) && p[1] > a[1] ? p : a, [0, 0, 0]);
+  const roof = top(p => Math.abs(p[0]) < 0.6 && Math.abs(p[2]) < 1.1);
+  return (m._kd = { back, roof: roof[1], roofZ: clamp(roof[2], -0.2, 0.5), deck: top(p => p[2] > back - 0.8)[1] });
+}
+const KIT_GEO = {
+  bar: d => [[kitBlack, [[GEO.box, 0, d.roof + 0.05, d.roofZ, 0, 0, 0, 1.05, 0.08, 0.26]]], [kitAmber, [-0.39, -0.13, 0.13, 0.39].map(x => [GEO.box, x, d.roof + 0.15, d.roofZ, 0, 0, 0, 0.2, 0.14, 0.2])]],
+  crown: d => [[kitGold, [[GEO.cyl, 0, d.roof + 0.1, d.roofZ, 0, 0, 0, 0.62, 0.2, 0.62], ...[0, 1, 2, 3, 4, 5].map(k => { const a = k * Math.PI / 3; return [GEO.box, Math.sin(a) * 0.27, d.roof + 0.24, d.roofZ + Math.cos(a) * 0.27, 0, a, Math.PI / 4, 0.17, 0.17, 0.05]; })]],
+    [kitPink, [0, 1, 2, 3, 4, 5].map(k => { const a = k * Math.PI / 3; return [GEO.sphere, Math.sin(a) * 0.27, d.roof + 0.39, d.roofZ + Math.cos(a) * 0.27, 0, 0, 0, 0.09, 0.09, 0.09]; })]],
+  drift: d => { const y = d.deck + 0.34, z = d.back - 0.3; return [[kitBlack, [[GEO.box, 0, y, z, 0.16, 0, 0, 1.9, 0.045, 0.42], ...[-0.5, 0.5].map(x => [GEO.box, x, d.deck + 0.12, z, 0, 0, 0, 0.06, 0.48, 0.16])]], [kitPink, [[GEO.box, 0, y + 0.03, z + 0.22, 0, 0, 0, 1.9, 0.05, 0.04], ...[-0.96, 0.96].map(x => [GEO.box, x, y, z, 0, 0, 0, 0.04, 0.26, 0.48])]]]; },
+  gold: d => { const y = d.deck + 0.36, z = d.back - 0.3; return [[kitGold, [[GEO.box, 0, y, z, 0.16, 0, 0, 1.96, 0.05, 0.4], [GEO.box, 0, y + 0.2, z + 0.12, 0.3, 0, 0, 1.96, 0.04, 0.24], ...[-0.99, 0.99].map(x => [GEO.box, x, y + 0.06, z + 0.03, 0, 0, 0, 0.05, 0.42, 0.54])]], [kitBlack, [-0.55, 0.55].map(x => [GEO.box, x, d.deck + 0.12, z, 0, 0, 0, 0.07, 0.5, 0.18])]]; },
+  pipes: d => [[kitGold, [-0.52, -0.32, 0.32, 0.52].map(x => [GEO.cyl, x, 0.4, d.back + 0.04, Math.PI / 2, 0, 0, 0.17, 0.34, 0.17])], [kitBlack, [-0.52, -0.32, 0.32, 0.52].map(x => [GEO.cyl, x, 0.4, d.back + 0.06, Math.PI / 2, 0, 0, 0.12, 0.32, 0.12])]],
+  neon: d => [[kitBlack, [-0.6, -0.36, -0.12, 0.12, 0.36, 0.6].map(x => [GEO.box, x, 0.3, d.back - 0.02, 0.3, 0, 0, 0.04, 0.22, 0.4])], [kitCyan, [[GEO.box, 0, 0.44, d.back + 0.05, 0, 0, 0, 1.4, 0.05, 0.05], [GEO.box, 0, 0.2, d.back + 0.1, 0, 0, 0, 1.4, 0.04, 0.05]]]],
+};
+{
+  const _st = sanitizeTune;
+  sanitizeTune = t => { const d = _st(t); if (t && typeof t === 'object') for (const s in KIT) if (Object.hasOwn(KIT[s], t[s])) d[s] = t[s]; return d; };
+  const _at = applyTuning;
+  applyTuning = function (id, tune) {
+    _at(id, tune);
+    const m = playerModel; if (!m) return;
+    const want = Object.keys(KIT).map(s => curTune[s]).filter(Boolean), key = want.join();
+    if (m._kit === key || (!m._kit && !key)) return;
+    if (m._kg) { m.body.remove(m._kg); m._kg.children.forEach(c => c.geometry.dispose()); m._kg = null; }
+    m._kit = key; if (!key) return;
+    const d = kitDims(m), g = m._kg = new THREE.Group();
+    want.forEach(k => KIT_GEO[k](d).forEach(([mat, list]) => { const me = new THREE.Mesh(mergeGeos(list), mat); me.castShadow = true; g.add(me); }));
+    m.body.add(g);
+  };
+  const _rt = renderTuning;
+  renderTuning = function (L) { _rt(L); const id = previewId || save.selected, h = L.querySelector('.tune-head'); if (h && save.owned.includes(id)) h.insertAdjacentHTML('afterend', Contracts.tuneHtml(id)); };
+  const _rm = renderMissions;
+  renderMissions = function () { _rm(); $('ms-list').insertAdjacentHTML('afterbegin', Contracts.html()); };
+}
+/* ---------- repetición del mejor momento ----------
+   Se guarda la posición de los coches (no vídeo): jugando apenas cuesta. La escena se vuelve
+   a dibujar al acabar con cámaras de cine, y solo entonces se graba el vídeo. */
+const Replay = (() => {
+  const PRE = 3.2, POST = 1.5, HEAD = 10, CAR = 6, HZ = 1 / 30;
+  let ring = [], next = 0, pend = null, best = null, clip = null, wasCrash = false;
+  let t = 0, loops = 0, mine = [], back = 'gameover', wx = 0;
+  let rec = null, chunks = [], file = null, cv = null, cx = null, tap = null;
+  const box = $('replay'), btn = $('rp-share');
+  const roots = f => { for (const v of traffic) if (v.z > -130 && v.z < 30) f(v.model.root); for (const r of race.rivals) if (r.model && !r.ghost && r.model.root.position.z > -130 && r.model.root.position.z < 30) f(r.model.root); if (race.active && race.cp && race.cp.root.visible) f(race.cp.root); if (copModel && copModel.root.visible) f(copModel.root); };
+  const snap = () => {
+    const r = playerModel.root, a = [simTime, r.position.x, r.position.y, r.rotation.y, player.speed, player.vx, player.steer, player.nitroOn ? 1 : 0, bend.x, bend.y];
+    roots(o => a.push(o, o.position.x, o.position.y, o.position.z, o.rotation.y, o.rotation.z));
+    return a;
+  };
+  const close = () => {
+    if (!pend) return;
+    const f = ring.filter(a => a[0] >= pend.t - PRE && a[0] <= pend.t + POST);
+    if (f.length > 40) best = Object.assign(pend, { f, cyc: cycle, wet: Weather.target });
+    pend = null;
+  };
+  const mark = (w, label, side = 0) => {
+    if (spy.mode || (state !== 'playing' && state !== 'crashing') || w <= (pend ? pend.w : 0) || w <= (best ? best.w : 0)) return;
+    pend = { w, label, side, t: simTime, kmh: Math.round(player.speed * 3.6) };
+  };
+  // --- vídeo: lienzo aparte con el rótulo, en la misma proporción que la pantalla ---
+  const TYPE = typeof MediaRecorder === 'function' && HTMLCanvasElement.prototype.captureStream ? ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(x => MediaRecorder.isTypeSupported(x)) : null;
+  const label = () => { btn.hidden = !TYPE; btn.disabled = !file; btn.textContent = file ? (IS_TOUCH ? '⬆ SHARE VIDEO' : '⬇ SAVE VIDEO') : 'RECORDING…'; };
+  const recStart = () => {
+    const s = renderer.domElement, k = Math.min(1, 1280 / Math.max(s.width, s.height)), even = n => Math.round(n * k / 2) * 2;
+    cv = cv || document.createElement('canvas'); cv.width = even(s.width); cv.height = even(s.height); cx = cv.getContext('2d');
+    try {
+      const st = cv.captureStream(30);
+      if (AudioSys.ctx) { tap = AudioSys.ctx.createMediaStreamDestination(); AudioSys.master.connect(tap); tap.stream.getAudioTracks().forEach(a => st.addTrack(a)); }
+      const got = chunks = [], me = rec = new MediaRecorder(st, { mimeType: TYPE, videoBitsPerSecond: 7e6 });
+      me.ondataavailable = e => { if (e.data.size) got.push(e.data); };
+      me.onstop = () => { st.getTracks().forEach(x => x.stop()); if (me.ok && got.length) { const ty = TYPE.split(';')[0]; clip.file = file = new File(got, 'neon-speed-replay.' + ty.slice(6), { type: ty }); } label(); };
+      me.start();
+    } catch (e) { rec = null; btn.hidden = true; }
+  };
+  const recStop = ok => { if (tap) { try { AudioSys.master.disconnect(tap); } catch (e) {} tap = null; } if (rec && rec.state !== 'inactive') { rec.ok = ok; rec.stop(); } rec = null; };
+  const paint = () => {
+    if (!rec || state !== 'replay') return;
+    const w = cv.width, h = cv.height, u = Math.min(w, h) / 100;
+    cx.drawImage(renderer.domElement, 0, 0, w, h);
+    cx.textAlign = 'center'; cx.shadowColor = '#000'; cx.shadowBlur = u * 1.5;
+    cx.font = `italic 900 ${u * 5.4}px Orbitron, Arial, sans-serif`; cx.fillStyle = '#ffd23f'; cx.fillText(clip.label, w / 2, u * 12, w * 0.92);
+    cx.font = `italic 900 ${u * 4.6}px Orbitron, Arial, sans-serif`; cx.fillStyle = '#fff'; cx.fillText('NEON SPEED', w / 2, h - u * 9);
+    cx.font = `700 ${u * 2.8}px Rajdhani, Arial, sans-serif`; cx.fillStyle = '#7ff6ff'; cx.fillText(`${clip.kmh} KM/H · PLAY FREE IN YOUR BROWSER`, w / 2, h - u * 4.5); cx.shadowBlur = 0;
+  };
+  // --- reproducción ---
+  const hide = () => { mine.forEach(([o, had]) => { if (had) o.visible = false; else scene.remove(o); o.rotation.z = 0; }); mine = []; };
+  const open = () => {
+    if (!best || state !== 'gameover') return;
+    clip = best; back = document.querySelector('.screen.show') ? document.querySelector('.screen.show').id : back;
+    raceCleanup(); clearEntities(); clearZones();
+    state = 'replay'; show(null); box.classList.add('show'); document.activeElement && document.activeElement.blur();
+    const seen = new Set(); clip.f.forEach(a => { for (let i = HEAD; i < a.length; i += CAR) seen.add(a[i]); });
+    mine = [...seen].map(o => { const had = !!o.parent; if (!had) scene.add(o); o.visible = false; return [o, had]; });
+    t = clip.f[0][0]; loops = 0; player.yaw = player.y = player.spin = 0; player.brake = false; player.invuln = 0; player.shield = false;
+    cycle = clip.cyc; Music.intensity = 1; file = clip.file || null;
+    $('rp-label').textContent = clip.label; $('rp-kmh').textContent = clip.kmh + ' KM/H'; label();
+    if (TYPE && !file) recStart();
+  };
+  const stop = keep => {
+    if (state !== 'replay') return;
+    recStop(false); hide(); box.classList.remove('show'); player.nitroOn = false; player.speed = 0; state = 'gameover'; Music.intensity = 0;
+    if (!keep) show(back);
+  };
+  const at = i => clip.f[clamp(i, 0, clip.f.length - 1)];
+  // avanza el reloj, coloca el jugador y devuelve la velocidad con la que se mueve la carretera
+  const step = dt => {
+    const f = clip.f, end = f[f.length - 1][0], rate = Math.abs(t - clip.t - 0.05) < 0.45 ? 0.3 : 1;
+    t += dt * rate;
+    if (t >= end) { if (!loops++) recStop(true); t = f[0][0]; }
+    let i = 0; while (i < f.length - 2 && f[i + 1][0] <= t) i++;
+    const a = f[i], b = at(i + 1), k = clamp((t - a[0]) / Math.max(1e-3, b[0] - a[0]), 0, 1), m = n => lerp(a[n], b[n], k);
+    player.x = m(1); player.speed = m(4); player.vx = m(5); player.steer = m(6); player.nitroOn = !!a[7]; bend.x = bend.tx = m(8); bend.y = bend.ty = m(9);
+    step.pose = [m(2), m(3)];
+    for (const [o] of mine) o.visible = false;
+    for (let j = HEAD; j < a.length; j += CAR) {
+      const o = a[j], q = b.indexOf(o, HEAD), g = n => q < 0 || Math.abs(b[q + 3] - a[j + 3]) > 12 ? a[j + n] : lerp(a[j + n], b[q + n], k);
+      o.visible = true; o.position.set(g(1), g(2), g(3)); o.rotation.y = g(4); o.rotation.z = g(5);
+    }
+    $('rp-bar').style.width = ((t - f[0][0]) / (end - f[0][0]) * 100).toFixed(1) + '%';
+    return player.speed * rate;
+  };
+  const cam = () => {
+    const r = playerModel.root; r.position.y = step.pose[0]; r.rotation.y = step.pose[1];
+    const u = t - clip.t, side = -clip.side || (player.x > 0 ? -1 : 1), px = player.x;
+    let ang, rad, y, fov = 58; // ángulo medido desde detrás del coche; la cámara va al lado contrario del rival para que se vean los dos
+    if (u < -1.3) { ang = 0.35; rad = 8.5; y = 1.5; fov = 66; }                                       // bajo y pegado a la carretera
+    else if (u < 0.55) { const k = smooth(-1.3, 0.55, u); ang = lerp(0.55, 1.15, k); rad = lerp(8.5, 7, k); y = lerp(2.4, 1.7, k); } // giro lateral en el momento
+    else { ang = 0.2; rad = 10; y = 3.4; fov = 64; }                                                // salida
+    const tall = camera.aspect < 1; // en vertical cabe menos a los lados: más lejos, menos de perfil y con el coche en el centro
+    if (tall) { ang *= 0.75; rad *= 1.3; }
+    camera.position.set(clamp(px + Math.sin(ang) * rad * side, -8.3, 8.3), y, Math.cos(ang) * rad);
+    camera.lookAt(px - side * (tall ? 0.2 : 0.6), 0.8, u < -1.3 || u >= 0.55 ? (tall ? -3 : -9) : tall ? 0 : -1.5);
+    camera.fov = fov; camera.updateProjectionMatrix(); sky.position.copy(camera.position);
+    pointScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
+    for (const [o] of mine) if (o.visible && o.position.z > -100) for (const s of [-0.62, 0.62]) glow.add(o.position.x + s, 0.75, o.position.z + 2.2, 1.6, 1, 0.06, 0.08, lerp(0.35, 1, todState.night));
+  };
+  const share = async () => {
+    if (!file) return;
+    try { if (IS_TOUCH && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Neon Speed', text: clip.label + ' · NEON SPEED' }); return; } }
+    catch (e) { if (e.name === 'AbortError') return; }
+    const url = URL.createObjectURL(file), a = document.createElement('a'); a.href = url; a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+    btn.textContent = '✔ VIDEO SAVED';
+  };
+  addEventListener('keydown', e => { if (state === 'replay' && (e.code === 'Escape' || e.code === 'Enter')) { e.stopImmediatePropagation(); stop(); } }, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); }); // en segundo plano el vídeo saldría congelado
+  return {
+    mark, open, stop, step, cam, paint, share, close, get best() { return best; }, get file() { return file; }, get t() { return t; }, seek(v) { t = v; },
+    reset() { ring = []; pend = best = null; next = 0; wasCrash = false; file = null; },
+    tick() {
+      if (spy.mode || (state !== 'playing' && state !== 'crashing')) return;
+      if (state === 'crashing' && !wasCrash) { wasCrash = true; mark(16, 'BIG CRASH'); }
+      if (simTime < next) return;
+      next = simTime + HZ * 0.98; ring.push(snap()); if (ring.length > 200) ring.shift();
+      if (pend && simTime > pend.t + POST) close();
+    },
+  };
+})();
+Object.assign(actions, { replay() { Replay.open(); }, 'replay-back'() { Replay.stop(); }, 'replay-share'() { Replay.share(); } });
+{
+  const _uc = updateCamera; updateCamera = function (dt) { if (state === 'replay') { _uc(dt); Replay.cam(); return; } _uc(dt); Replay.tick(); Pot.tick(); };
+  const _pr = Post.render; Post.render = () => { _pr(); Replay.paint(); };
+  const _sr = startRun; startRun = function () { Replay.stop(true); Replay.reset(); Contracts.reset(); _sr(); };
+  const _gm = goMenu; goMenu = function () { Replay.stop(true); _gm(); };
+  const _nm = nearMiss;
+  nearMiss = function (v, gap) {
+    _nm(v, gap); const s = Math.sign(v.x - player.x), edge = gap < 0.42;
+    Replay.mark(10 + run.combo * 5 + (edge ? 16 : 0) + (race.final ? 25 : 0), edge ? 'ON THE EDGE' + (run.combo > 1 ? ' ×' + run.combo : '') : run.combo > 1 ? 'NEAR MISS ×' + run.combo : 'NEAR MISS', s);
+  };
+  const _cp = charPassed; charPassed = function (r) { _cp(r); if (r.ch && !race.pit) Replay.mark(38 + (race.final ? 30 : 0), 'PASSING ' + r.name, Math.sign(r.x - player.x)); };
+  const _rf = raceFinish;
+  raceFinish = function (win) {
+    if (win) {
+      Pot.bank(); // al cruzar la meta el bote no se pierde
+      const nova = race.rivals.find(r => r.ch && r.ch.id === 'champ');
+      if (nova && nova.d < player_d()) Contracts.add('nova');
+      if ((run.stops || 0) <= 2) Contracts.add('fuel');
+      if (race.pos === 1) Contracts.add('win');
+      Replay.mark(100, race.pos === 1 ? 'VICTORY!' : 'PODIUM · P' + race.pos);
+    }
+    _rf(win);
+  };
+  const _show = show;
+  show = function (id) {
+    if (id === 'gameover' || id === 'raceres') {
+      Replay.close(); ['curvewarn', 'driftlive'].forEach(i => { if ($(i)) $(i).style.opacity = 0; }); // el aviso de curva se quedaba encendido al acabar
+      document.querySelectorAll('[data-action="replay"]').forEach(b => { b.hidden = !Replay.best || spy.mode; });
+      document.querySelectorAll('.ct-line').forEach(e => { e.innerHTML = Contracts.line(); });
+    }
+    _show(id);
+  };
+}
+window.__nsPolish.Loop = { Pot, Contracts, Replay, KIT };
 /* ---------- Boot ---------- */
 $('logo-img').src = TEX.logo;
 applyQuality();

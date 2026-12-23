@@ -160,6 +160,22 @@ body.race-mode #curvewarn,body.race-mode #driftlive{top:37%!important}
 body.final-km::after{content:"";position:fixed;inset:0;z-index:15;pointer-events:none;box-shadow:inset 0 0 90px rgba(255,43,214,.55);animation:finalkm .9s ease-in-out infinite alternate}
 @keyframes finalkm{from{opacity:.35}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){body.final-km::after{animation:none;opacity:.6}}
+#replay{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;justify-content:space-between;pointer-events:none}
+#replay.show{display:flex}
+#replay .rp-top{padding:calc(20px + var(--st)) 16px 34px;text-align:center;background:linear-gradient(#000c,#0000);font-family:'Orbitron',sans-serif;display:flex;flex-direction:column;gap:4px}
+#replay .rp-top small{font-size:11px;font-weight:700;letter-spacing:.3em;color:#ff7ae6}#replay .rp-top b{font-size:clamp(22px,4.4vw,40px);font-style:italic;font-weight:900;color:#ffd23f}#replay .rp-top span{font-size:13px;font-weight:700;letter-spacing:.12em;color:#fff}
+#replay .rp-bot{padding:34px 16px calc(20px + var(--sb));background:linear-gradient(#0000,#000c)}
+#replay .rp-track{height:4px;max-width:520px;margin:0 auto 14px;border-radius:2px;background:#fff3;overflow:hidden}#replay .rp-track i{display:block;height:100%;background:var(--pink)}
+#replay .rp-btns{display:flex;gap:10px;justify-content:center;pointer-events:auto}#rp-share{min-width:190px}
+#go-missions,.ct-line{flex:none}
+.rr-btns{flex-wrap:wrap}.rr-btns .btn{white-space:nowrap}
+.ct-line{text-align:center;font-weight:700;font-size:14px;color:#cde;margin:4px 0}.ct-line b{color:#ffd23f}.ct-line:empty{display:none}
+.ct-part{flex:none;font:700 11px 'Orbitron',sans-serif;color:#ffd23f;text-align:center;max-width:110px}.card.mission.done .ct-part{color:var(--green)}
+#potbtn{position:absolute;display:none;flex-direction:column;align-items:center;gap:1px;padding:7px 12px;border-radius:12px;border:1px solid #ffd23f;background:rgba(28,18,2,.82);box-shadow:0 0 16px rgba(255,210,63,.45);color:#ffd23f;font-family:'Orbitron',sans-serif;white-space:nowrap;pointer-events:auto;touch-action:manipulation;cursor:pointer}
+#potbtn.on{display:flex}#potbtn b{font-size:14px;font-weight:900}#potbtn small{font-size:10px;font-weight:700;color:#fff}#potbtn kbd{margin-right:7px;padding:1px 6px;border:1px solid #ffd23f;border-radius:5px;background:#0006;font:inherit}
+#combo{position:relative}#combo #potbtn{left:calc(100% + 18px);top:6px}#combo .combo-x{text-shadow:0 0 5px #000a,0 0 14px var(--cyan)}#touch .tgroup:last-child{position:relative}#touch #potbtn{right:0;bottom:calc(100% + 12px);min-width:118px;min-height:52px;justify-content:center}
+#potbtn.up{animation:potup .35s ease-out}@keyframes potup{0%{transform:scale(1.35)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){#potbtn.up{animation:none}}
 .combo{display:flex;flex-direction:column;align-items:center;opacity:0;transform:scale(.8);transition:opacity .2s,transform .2s}
 .combo.on{opacity:1;transform:scale(1)}
 .combo-x{font-family:'Orbitron';font-weight:900;font-size:clamp(26px,4vw,40px);color:var(--cyan);text-shadow:0 0 14px var(--cyan);line-height:1}
@@ -852,7 +868,8 @@ body.pit-brake .tbtn.brake{border-color:#3dff8a;color:#fff;box-shadow:0 0 26px r
     <div class="rr-stats"><div><label>STAGES</label><b id="rr-stages">0/3</b></div><div><label>OVERTAKES</label><b id="rr-over">0</b></div><div><label>TOP KM/H</label><b id="rr-kmh">0</b></div><div><label>COINS</label><b id="rr-coins" class="yellow">+0</b></div></div>
     <div id="rr-board"></div>
     <div id="rr-ghosts"></div>
-    <div class="rr-btns"><button class="btn primary" data-action="race-retry">RACE AGAIN</button><button class="btn ghost" data-action="menu">MENU</button></div>
+    <div class="ct-line"></div>
+    <div class="rr-btns"><button class="btn primary" data-action="race-retry">RACE AGAIN</button><button class="btn gold" data-action="replay" hidden>▶ REPLAY</button><button class="btn ghost" data-action="menu">MENU</button></div>
   </div>
 </div>
 
@@ -959,10 +976,12 @@ body.pit-brake .tbtn.brake{border-color:#3dff8a;color:#fff;box-shadow:0 0 26px r
   </div>
   <p class="result-note" id="go-outcome"></p>
   <div class="go-missions" id="go-missions"></div>
+  <div class="ct-line"></div>
   <button class="btn gold sm" id="go-claim" data-action="claim-result" hidden>CLAIM MISSION REWARDS</button>
   <p class="next-unlock" id="go-next"></p>
   <div class="go-btns">
     <button class="btn primary" data-action="restart">TRY AGAIN</button>
+    <button class="btn gold" data-action="replay" hidden>▶ BEST MOMENT</button>
     <button class="btn pink" id="go-share" data-action="share-result">CHALLENGE FRIENDS</button>
     <button class="btn bet" id="go-bet" data-action="bet-create" hidden>🏁 BET A CAR</button>
     <button class="btn gold" id="go-daily-share" data-action="share-daily" hidden>SHARE DAILY RESULT</button>
@@ -970,6 +989,10 @@ body.pit-brake .tbtn.brake{border-color:#3dff8a;color:#fff;box-shadow:0 0 26px r
     <button class="btn ghost" data-action="menu">MENU</button>
   </div>
 </div>
+
+<!-- REPLAY -->
+<div id="replay"><div class="rp-top"><small>BEST MOMENT</small><b id="rp-label"></b><span id="rp-kmh"></span></div>
+  <div class="rp-bot"><div class="rp-track"><i id="rp-bar"></i></div><div class="rp-btns"><button class="btn gold" id="rp-share" data-action="replay-share" disabled>RECORDING…</button><button class="btn ghost" data-action="replay-back">BACK</button></div></div></div>
 
 <!-- HUD -->
 <div id="hud">
@@ -1160,15 +1183,15 @@ body.pit-brake .tbtn.brake{border-color:#3dff8a;color:#fff;box-shadow:0 0 26px r
     // file:// or no streaming support: plain script tag, bar creeps until the game reports in
     setPct(10, 'LOADING THE CITY…');
     var p = 10, iv = setInterval(function () { p += (84 - p) * 0.04; setPct(p); if (!boot.isConnected || p > 83) clearInterval(iv); }, 120);
-    var s = document.createElement('script'); s.src = 'game.js?v=3377946060'; s.onerror = fail; document.body.appendChild(s);
+    var s = document.createElement('script'); s.src = 'game.js?v=fed5221f03'; s.onerror = fail; document.body.appendChild(s);
   }
   function fail() {
     nextStatus = null; $('ld-status').textContent = 'COULD NOT LOAD';
     var e = document.createElement('div'); e.className = 'ld-err'; e.textContent = 'Check your connection and reload the page.'; boot.appendChild(e);
   }
   if (location.protocol === 'file:' || !window.fetch || !window.ReadableStream || !window.TextDecoder) { fallback(); return; }
-  var TOTAL = 11177884;
-  fetch('game.js?v=3377946060').then(function (r) {
+  var TOTAL = 11200409;
+  fetch('game.js?v=fed5221f03').then(function (r) {
     if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
     var reader = r.body.getReader(), dec = new TextDecoder(), parts = [], got = 0;
     function pump() {
