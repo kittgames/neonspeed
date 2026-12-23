@@ -9238,7 +9238,7 @@ function updateRivals(dt) {
     }
     const k = Math.floor(r.d / RACE.STAGE_LEN), sd = stationD(k);
     if (!r.pit && r.pitK !== k && going) {
-      if (r.d > sd - FUEL.PIT_IN && r.d < sd) { r.pit = { k, sd, bay: sd + FUEL.BAY0 + (r.i % 5) * FUEL.BAY_GAP, ph: 'in', t: 0 }; r.pitK = k; r.lane = 3; r.chg = null; }
+      if (r.d > sd - FUEL.RIVAL_IN && r.d < sd) { r.pit = { k, sd, bay: sd + FUEL.BAY0 + (r.i % 5) * FUEL.BAY_GAP, ph: 'in', t: 0 }; r.pitK = k; r.lane = 3; r.chg = null; }
       else if (r.d > sd - 380 && r.d < sd && r.lane !== 3 && !r.chg) {
         if (!r.model) { r.lane = 3; r.x = LANES[3]; }
         else if (rivalLaneFree(r, r.lane + 1)) { r.chg = { from: r.x, to: LANES[r.lane + 1], t: 0 }; r.lane++; }
@@ -9327,8 +9327,8 @@ function updateRivals(dt) {
     if (state !== 'playing') continue;
     const ahead = r.d > pd, dx = Math.abs(r.x - player.x), dz = Math.abs(z);
     if (r.ahead && !ahead) {
-      run.overtakes++; addScore(10);
-      const g = dx - (m.halfW + P_HW); if (!r.ghost && g < 1.2 && dz < 8) nearMiss(r, Math.max(0, g));
+      if (!race.pit) { run.overtakes++; addScore(10); }
+      const g = dx - (m.halfW + P_HW); if (!race.pit && !r.ghost && g < 1.2 && dz < 8) nearMiss(r, Math.max(0, g));
       if (r.ghost) toast('👻 YOU PASSED ' + r.name, '', '#c08bff');
     }
     r.ahead = ahead;
@@ -9540,8 +9540,8 @@ window.NSRace = { get OBS() { return OBS; }, race, RACE, raceRankAll, get pd() {
    Bidones en la carretera: +15 %.
    ===================================================================== */
 const FUEL = {
-  PER_M: 100 / 6800, NITRO: 2.4, CAN: 15, CANS: 5, LOW: 25, PIT_T: 3,
-  AT: 0.55, PIT_IN: 55, PIT_OUT: 175, BAY0: 20, BAY_GAP: 8, P_BAY: 64,
+  PER_M: 100 / 6800, NITRO: 2.4, CAN: 15, CANS: 5, LOW: 25, AUTO_T: 3, CRUISE: 24, RATE: { perfect: 34, good: 24, slow: 16 }, BANDS: [[55, 63], [75, 83], [92, 100]],
+  AT: 0.55, PIT_IN: 170, RIVAL_IN: 55, PIT_OUT: 175, BAY0: 20, BAY_GAP: 8, P_BAY: 64,
   HIT: 2, CRASH: 6, RIVAL_PIT_T: 0.4, X_FAST: 10.5, X_BAY: 12.6, LIMIT: 22, ENTRY: 4.4,
 };
 function stationD(k) { return (k + FUEL.AT) * RACE.STAGE_LEN; }
@@ -9563,6 +9563,7 @@ function rivalPitTarget(r, target, dt) {
 function rivalPitX(r) {
   const p = r.pit;
   if (r.d < p.sd - 45) return LANES[3];
+  if (race.pit && race.pitK === p.k && r.d <= p.sd + FUEL.PIT_OUT - 50) return 9.9;
   if (p.ph === 'fill' || (p.ph === 'in' && p.bay - r.d < 16)) return FUEL.X_BAY;
   if (p.ph === 'out' && r.d > p.sd + FUEL.PIT_OUT - 50) return LANES[3];
   return FUEL.X_FAST;
@@ -9571,7 +9572,7 @@ function rivalPitX(r) {
 let railGap = null;
 function buildStation() {
   const g = new THREE.Group();
-  const L = FUEL.PIT_OUT + 70, c0 = -(FUEL.PIT_OUT - 60) / 2; // centro local del carril de boxes
+  const z0 = FUEL.PIT_IN + 6, z1 = -FUEL.PIT_OUT - 5, L = z0 - z1, c0 = (z0 + z1) / 2; // principio, fin y centro local del carril de boxes
   const laneTex = canvasTex(256, 512, (x, w, h) => {
     x.fillStyle = '#2a2d33'; x.fillRect(0, 0, w, h);
     for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(255,255,255,${Math.random() * 0.05})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
@@ -9579,16 +9580,35 @@ function buildStation() {
     x.fillStyle = 'rgba(255,255,255,.75)'; for (let y = 0; y < h; y += 64) x.fillRect(w * 0.42, y, 6, 34);
   });
   laneTex.wrapT = THREE.RepeatWrapping; laneTex.repeat.set(1, L / 24);
-  const lane = new THREE.Mesh(new THREE.PlaneGeometry(5.6, L, 1, 48).rotateX(-Math.PI / 2), std({ map: laneTex, roughness: 0.9 }));
+  // el carril se abre y se cierra en cuña: el borde exterior arranca pegado a la carretera
+  const taper = q => { const p = q.attributes.position; for (let i = 0; i < p.count; i++) if (p.getX(i) > 0) { const e = Math.min(L / 2 - Math.abs(p.getZ(i)), 45) / 45; p.setX(i, -2.7 + 5.5 * e); } return q; };
+  const lane = new THREE.Mesh(taper(new THREE.PlaneGeometry(5.6, L, 1, 120).rotateX(-Math.PI / 2)), std({ map: laneTex, roughness: 0.9 }));
   lane.position.set(11.6, 0.02, c0); lane.receiveShadow = true; g.add(lane);
   // marquesina
-  const roofM = std({ color: col(0xe8ecf2), roughness: 0.6, metalness: 0.1, emissive: col(0x8a8f99) });
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(7, 0.7, 58, 1, 1, 20), roofM); roof.position.set(12.9, 8.6, -(FUEL.BAY0 + FUEL.P_BAY) / 2); g.add(roof);
-  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 58, 1, 1, 20), basic({ color: new THREE.Color(2.4, 0.3, 2.0) }));
-  trim.position.set(9.35, 8.3, roof.position.z); g.add(trim);
-  const trim2 = trim.clone(); trim2.position.x = 16.45; g.add(trim2);
+  const roofM = std({ color: col(0xe8ecf2), roughness: 0.6, metalness: 0.1, emissive: col(0x2c3038) });
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(10, 0.9, 86, 1, 1, 30), roofM); roof.position.set(13.6, 8.7, -46); g.add(roof);
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.5, 86, 1, 1, 30), basic({ color: new THREE.Color(2.4, 0.3, 2.0) }));
+  trim.position.set(8.5, 8.7, roof.position.z); g.add(trim);
+  const trim2 = trim.clone(); trim2.position.x = 18.7; g.add(trim2);
+  const front = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.5, 0.2), trim.material); front.position.set(13.6, 8.7, roof.position.z + 43.1); g.add(front);
+  const lampM = basic({ color: new THREE.Color(1.25, 1.15, 0.95) }); // techo iluminado
+  [11, 14.5].forEach(x => { const l = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 80, 1, 1, 30), lampM); l.position.set(x, 8.2, roof.position.z); g.add(l); });
+  // tienda con escaparate encendido
+  const shop = new THREE.Mesh(new THREE.BoxGeometry(8, 5, 40, 1, 1, 14), std({ color: col(0x8d9ab8), roughness: 0.7 })); shop.position.set(24, 2.5, -46); g.add(shop);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.2, 36, 1, 1, 14), basic({ color: new THREE.Color(1.3, 1.0, 0.55) })); glass.position.set(19.95, 2, -46); g.add(glass);
+  // borde verde encendido del carril y flechas que corren hacia la gasolinera
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, L - 90, 1, 1, 80), basic({ color: new THREE.Color(0.3, 2.2, 0.9) })); edge.position.set(14.55, 0.15, c0); g.add(edge);
+  const runTex = canvasTex(128, 128, (x, w, h) => { x.clearRect(0, 0, w, h); x.strokeStyle = '#5dffa0'; x.lineWidth = 20; x.beginPath(); x.moveTo(14, 92); x.lineTo(w / 2, 40); x.lineTo(w - 14, 92); x.stroke(); });
+  runTex.wrapT = THREE.RepeatWrapping; runTex.repeat.set(1, 26);
+  const run2 = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 156, 1, 60).rotateX(-Math.PI / 2), basic({ map: runTex, transparent: true, depthWrite: false, color: new THREE.Color(1.5, 1.5, 1.5) })); run2.position.set(11.4, 0.05, 52); g.add(run2); g.userData.run = runTex;
+  // cajón donde hay que parar
+  const boxTex = canvasTex(256, 384, (x, w, h) => {
+    x.clearRect(0, 0, w, h); x.fillStyle = 'rgba(61,255,138,.28)'; x.fillRect(0, 0, w, h); x.strokeStyle = '#3dff8a'; x.lineWidth = 22; x.strokeRect(11, 11, w - 22, h - 22);
+    x.fillStyle = '#fff'; x.font = "900 78px Orbitron, Arial, sans-serif"; x.textAlign = 'center'; x.fillText('STOP', w / 2, h / 2 + 28, w - 50);
+  });
+  const boxM = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 7).rotateX(-Math.PI / 2), basic({ map: boxTex, transparent: true, depthWrite: false, color: new THREE.Color(1.5, 1.5, 1.5) })); boxM.position.set(FUEL.X_BAY, 0.06, -FUEL.P_BAY); g.add(boxM);
   const post = std({ color: col(0x2a2f3a), roughness: 0.5, metalness: 0.6 });
-  [-16, -42, -68].forEach(z => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.5, 8, 0.5), post); p.position.set(15.6, 4, z); g.add(p); });
+  [-46, -84].forEach(z => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.5, 8, 0.5), post); p.position.set(18, 4, z); p.scale.set(0.6, 1, 0.6); g.add(p); });
   // surtidores
   const pumpM = std({ color: col(0x1d2230), roughness: 0.4, metalness: 0.4 }), scr = basic({ color: new THREE.Color(0.2, 2.0, 2.2) });
   const bays = [0, 1, 2, 3, 4].map(j => FUEL.BAY0 + j * FUEL.BAY_GAP).concat([FUEL.P_BAY]);
@@ -9601,20 +9621,25 @@ function buildStation() {
     x.fillStyle = '#071018'; x.fillRect(0, 0, w, h); x.strokeStyle = '#ff2bd6'; x.lineWidth = 10; x.strokeRect(5, 5, w - 10, h - 10);
     x.fillStyle = '#ffd23f'; x.font = "italic 900 92px Orbitron, Arial, sans-serif"; x.textAlign = 'center'; x.fillText('⛽ FUEL', w / 2, 112);
   });
-  const sp = new THREE.Mesh(new THREE.PlaneGeometry(7, 2.2), basic({ map: sign, color: new THREE.Color(1.3, 1.3, 1.3) }));
-  sp.position.set(12.9, 10.3, -FUEL.BAY0 + 13); g.add(sp);
-  // carteles de aviso (300 m y 150 m antes) y flechas en el carril derecho
-  [[300, 'FUEL 300 M'], [150, 'KEEP RIGHT →']].forEach(([k, t]) => {
-    const tx = canvasTex(512, 200, (x, w, h) => {
-      x.fillStyle = '#0a2a14'; x.fillRect(0, 0, w, h); x.strokeStyle = '#3dff8a'; x.lineWidth = 10; x.strokeRect(5, 5, w - 10, h - 10);
-      x.fillStyle = '#eaffef'; x.font = "900 64px Orbitron, Arial, sans-serif"; x.textAlign = 'center'; x.fillText('⛽', w / 2, 80); x.font = "900 52px Orbitron, Arial, sans-serif"; x.fillText(t, w / 2, 160, w - 40);
+  const sp = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 3.25), basic({ map: sign, color: new THREE.Color(1.4, 1.4, 1.4) }));
+  sp.position.set(13.6, 10.9, -2.7); g.add(sp);
+  // cuenta atrás de autopista: 500, 300 y 100 m antes de que se abra el carril, y cartel de entrada
+  [[500, 3], [300, 2], [100, 1], [0, 0]].forEach(([m, n]) => {
+    const tx = canvasTex(512, 256, (x, w, h) => {
+      x.fillStyle = '#06351a'; x.fillRect(0, 0, w, h); x.strokeStyle = '#3dff8a'; x.lineWidth = 12; x.strokeRect(6, 6, w - 12, h - 12);
+      x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = "900 92px Orbitron, Arial, sans-serif"; x.fillText(n ? 'FUEL' : 'PIT IN', w / 2, 112, w - 50);
+      x.font = "900 84px Orbitron, Arial, sans-serif"; x.fillStyle = '#ffd23f'; x.fillText(n ? m + ' M' : '› › ›', w / 2 - (n ? 60 : 0), 214, 270);
+      for (let i = 0; i < n; i++) { const a = 372 + i * 36; x.beginPath(); x.moveTo(a, 218); x.lineTo(a + 16, 218); x.lineTo(a + 40, 146); x.lineTo(a + 24, 146); x.fill(); }
     });
-    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.25, 4.6, 0.25), post); pole.position.set(10.6, 2.3, k); g.add(pole);
-    const pn = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.64), basic({ map: tx, color: new THREE.Color(1.2, 1.2, 1.2) })); pn.position.set(10.6, 5.2, k + 0.2); g.add(pn);
+    const z = FUEL.PIT_IN + m, X = n ? 12.4 : 17.4, H = n ? 5.6 : 4.4;
+    [-2, 2].forEach(o => { const pole = new THREE.Mesh(new THREE.BoxGeometry(0.25, H, 0.25), post); pole.position.set(X + o, H / 2, z - (n ? 0.2 : 40.2)); g.add(pole); });
+    const pn = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), basic({ map: tx, color: new THREE.Color(1.25, 1.25, 1.25) })); pn.position.set(X, H, z - (n ? 0 : 40)); g.add(pn);
   });
+  // flechas en el carril derecho que señalan la entrada
   const arrTex = canvasTex(128, 256, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = '#ffd23f'; x.beginPath(); x.moveTo(w / 2, 10); x.lineTo(w - 12, 110); x.lineTo(w * 0.66, 110); x.lineTo(w * 0.66, 246); x.lineTo(w * 0.34, 246); x.lineTo(w * 0.34, 110); x.lineTo(12, 110); x.closePath(); x.fill(); });
-  const arrM = basic({ map: arrTex, transparent: true, depthWrite: false, opacity: 0.85 });
-  for (let k = 40; k <= 220; k += 45) { const a = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 3.2).rotateX(-Math.PI / 2), arrM); a.rotation.y = -0.35; a.position.set(LANES[3], 0.03, k); g.add(a); }
+  const arrM = basic({ map: arrTex, transparent: true, depthWrite: false, opacity: 0.9 });
+  for (let k = 60; k <= FUEL.PIT_IN + 130; k += 40) { const a = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 4).rotateX(-Math.PI / 2), arrM); a.rotation.y = -0.5; a.position.set(LANES[3] + 0.4, 0.03, k); g.add(a); }
+  g.traverse(o => { o.frustumCulled = false; }); // las curvas desplazan los vértices en el shader
   g.visible = false; scene.add(g);
   // hueco en el guardarraíl derecho (el carril de boxes queda detrás)
   const rail = scene.children.find(o => o.isMesh && o.material === railMat && o.position.x > 0);
@@ -9657,7 +9682,7 @@ function fuelCleanup() {
   (race.cans || []).forEach(c => { if (c.mesh) { scene.remove(c.mesh); c.mesh = null; } });
   if (race.station) race.station.visible = false;
   if (railGap) railGap.value.set(1e6, 1e6 + 1);
-  race.pit = null; $('pitfx') && $('pitfx').classList.remove('on');
+  race.pit = null; $('pitfx') && $('pitfx').classList.remove('on'); hudCache.pit = ''; document.body.classList.remove('pit-brake');
 }
 function nextStationK() { const pd = player_d(); let k = Math.floor(pd / RACE.STAGE_LEN); if (pd > stationD(k) + FUEL.PIT_OUT + 40) k++; return k; }
 function updateFuel(dt) {
@@ -9665,8 +9690,8 @@ function updateFuel(dt) {
   if (state === 'playing' && !race.pit) race.fuel = Math.max(0, race.fuel - d * FUEL.PER_M * (player.nitroOn ? FUEL.NITRO : 1));
   // gasolinera visible y hueco en el guardarraíl
   const k = nextStationK(), sd = stationD(k), zs = pd - sd;
-  const st = race.station, on = k < RACE.STAGES && zs > -520 && zs < FUEL.PIT_OUT + 90;
-  st.visible = on; if (on) st.position.z = zs;
+  const st = race.station, on = k < RACE.STAGES && zs > -760 && zs < FUEL.PIT_OUT + 90;
+  st.visible = on; if (on) { st.position.z = zs; st.userData.run.offset.y = -(simTime * 1.6) % 1; }
   if (railGap) { if (on) railGap.value.set(zs - FUEL.PIT_OUT - 6, zs + FUEL.PIT_IN + 6); else railGap.value.set(1e6, 1e6 + 1); }
   race.stZ = on ? zs : null;
   // bidones
@@ -9688,13 +9713,13 @@ function updateFuel(dt) {
   }
   if (state !== 'playing') return;
   // entrada en boxes
-  if (!race.pit && k < RACE.STAGES && race.pitK !== k && pd > sd - FUEL.PIT_IN - 10 && pd < sd - 15 && player.x > FUEL.ENTRY) {
-    if (race.fuel < 92) { race.pit = { k, sd, bay: sd + FUEL.P_BAY, ph: 'in', t: 0, f0: race.fuel }; race.pitK = k; player.nitroOn = false; document.body.classList.remove('nitro'); toast('PIT STOP', 'refueling…', '#ffd23f'); }
+  if (!race.pit && k < RACE.STAGES && race.pitK !== k && race.fuel < 92 && pd > sd - FUEL.PIT_IN + 12 && pd < sd - 30 && player.x > 6.7 && player.steer > 0.3) {
+    race.pit = { k, sd, bay: sd + FUEL.P_BAY, ph: 'in', t: 0, idle: 0, f0: race.fuel, grade: null }; player.nitroOn = false; document.body.classList.remove('nitro');
   }
   // avisos
-  if (k < RACE.STAGES && race.fuelWarn !== k && sd - pd < 700 && sd - pd > 0) {
+  if (k < RACE.STAGES && race.fuelWarn !== k && sd - FUEL.PIT_IN - pd < 700 && sd - FUEL.PIT_IN - pd > 0) {
     race.fuelWarn = k;
-    toast('⛽ FUEL STOP 700 M', `FUEL ${Math.round(race.fuel)}% · keep RIGHT to refuel`, race.fuel < 50 ? '#ffd23f' : '#3dff8a');
+    toast('⛽ FUEL STOP 700 M', `FUEL ${Math.round(race.fuel)}% · steer into the RIGHT lane`, race.fuel < 50 ? '#ffd23f' : '#3dff8a');
   }
   if (race.fuel < FUEL.LOW && !race.lowWarn) { race.lowWarn = true; toast('LOW FUEL', 'grab cans or pit at the next station', '#ff3b5c'); AudioSys.sfx('error'); }
   if (race.fuel >= FUEL.LOW + 5) race.lowWarn = false;
@@ -9704,31 +9729,55 @@ function updateFuel(dt) {
     player.nitroOn = false; player.speed = damp(player.speed, 13, 0.8, dt);
   }
 }
-/* parada en boxes del jugador: sustituye a la física normal */
+/* parada en boxes: el jugador entra, frena en el cajón, mantiene FRENO para llenar y suelta para salir */
 function racePitPlayer(dt) {
-  const p = race.pit, pd = player_d();
-  let tx, prevX = player.x;
+  const p = race.pit, pd = player_d(), left = p.bay - pd, prevX = player.x;
+  player.brake = input.brake; player.nitroOn = false; let tx = null;
   if (p.ph === 'in') {
-    tx = p.bay - pd < 18 ? FUEL.X_BAY : pd > p.sd - 48 ? FUEL.X_FAST : LANES[3];
-    const lim = Math.min(FUEL.LIMIT + 6, Math.sqrt(2 * 12 * Math.max(0, p.bay - pd)) + 0.3);
-    player.speed = Math.max(0, Math.min(player.speed, lim) - (player.speed > lim ? 0 : 0));
-    if (player.speed > lim) player.speed = lim;
-    player.speed = Math.min(player.speed, Math.max(lim, player.speed - 22 * dt));
-    if (p.bay - pd < 0.6 || player.speed < 0.4) { p.ph = 'fill'; p.t = 0; player.speed = 0; AudioSys.sfx('beep'); }
+    if (pd < p.sd - 30) { // todavía se puede volver a la carretera
+      let s = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+      if (drag.on && !s) s = clamp((clamp(drag.car0 + (drag.x - drag.x0) * (2 * X_LIMIT) / Math.max(240, innerWidth * 0.62), -X_LIMIT, 12.6) - player.x) * 0.6, -1, 1);
+      player.steer = damp(player.steer, s, 9, dt);
+      player.x = Math.min(12.6, player.x + player.steer * 13 * dt);
+      if (player.x < 6.4) { race.pit = null; player.vx = player.steer * 8; player.brake = false; return; }
+    } else if (player.x < 8.2 && race.pitK !== p.k) { race.pit = null; player.x = Math.min(player.x, X_LIMIT); player.vx = 0; return; } // no llegó a entrar
+    else { if (race.pitK !== p.k) { race.pitK = p.k; toast('PIT LANE', 'BRAKE and stop in the green box', '#3dff8a'); } tx = FUEL.X_BAY; }
+    if (left < -5) p.over = true; // se pasó del cajón: frenada automática y manguera lenta
+    const v = player.speed;
+    if (p.over) player.speed = Math.max(0, v - 40 * dt);
+    else if (input.brake) player.speed = Math.max(0, v - 26 * dt);
+    else player.speed = v > FUEL.CRUISE ? Math.max(FUEL.CRUISE, v - 16 * dt) : Math.min(FUEL.CRUISE, v + 14 * dt);
+    if (input.brake && !p.sq && v > 12) { p.sq = true; AudioSys.sfx('screech'); }
+    if (player.speed < 0.4 && left <= 5) {
+      const e = Math.abs(left); p.grade = p.over ? 'slow' : e < 1.8 ? 'perfect' : 'good'; p.ph = 'fill'; p.t = 0; p.f0 = race.fuel; player.speed = 0;
+      AudioSys.sfx(p.grade === 'perfect' ? 'power' : 'beep');
+      toast(p.grade === 'perfect' ? 'PERFECT STOP' : p.grade === 'good' ? 'GOOD STOP' : 'OVERSHOT', p.grade === 'perfect' ? 'fast hose' : p.grade === 'good' ? 'stop closer for a faster hose' : 'slow hose', p.grade === 'slow' ? '#ff3b5c' : p.grade === 'good' ? '#ffd23f' : '#3dff8a');
+    }
   } else if (p.ph === 'fill') {
     tx = FUEL.X_BAY; player.speed = 0; p.t += dt;
-    race.fuel = lerp(p.f0, 100, clamp(p.t / FUEL.PIT_T, 0, 1));
-    if (fxChance(0.6, dt)) emit({ x: player.x + 1.0, y: 1.0, z: 0.4, vx: rand(0.2, 0.8), vy: rand(0.4, 1.2), vz: rand(-0.3, 0.3), life: 0.5, max: 0.5, size: 0.5, grow: 1, r: 1, g: 0.85, b: 0.3, add: true, grav: 0, drag: 1, world: false });
-    if (p.t >= FUEL.PIT_T) { p.ph = 'out'; race.fuel = 100; race.dry = false; AudioSys.sfx('beep', true); toast('GO GO GO!', 'tank full', '#3dff8a'); }
+    p.idle = input.brake ? 0 : p.idle + dt;
+    const auto = p.auto || (p.auto = p.idle > FUEL.AUTO_T); // si no toca nada, se llena solo como antes
+    if (input.brake || auto) {
+      p.held = true; race.fuel = Math.min(100, race.fuel + FUEL.RATE[p.grade] * dt); if (race.fuel > 0) race.dry = false;
+      p.full = race.fuel >= 100 ? (p.full || 0) + dt : 0;
+      if (fxChance(0.6, dt)) emit({ x: player.x + 1.0, y: 1.0, z: 0.4, vx: rand(0.2, 0.8), vy: rand(0.4, 1.2), vz: rand(-0.3, 0.3), life: 0.5, max: 0.5, size: 0.5, grow: 1, r: 1, g: 0.85, b: 0.3, add: true, grav: 0, drag: 1, world: false });
+    }
+    const go = p.held && !input.brake && !auto && race.fuel - p.f0 > 3; // un toque corto no arranca el coche
+    if (go || p.full > 0.6 || (auto && race.fuel >= 100)) {
+      p.ph = 'out'; p.boost = go && FUEL.BANDS.some(([a, b]) => race.fuel >= a && race.fuel <= b);
+      AudioSys.sfx(p.boost ? 'nitro' : 'beep', true);
+      if (p.boost) { player.speed = 16; player.nitro = Math.min(100, player.nitro + 35); buzz(30); }
+      toast(p.boost ? 'PERFECT EXIT' : 'GO GO GO!', p.boost ? 'boost +35% nitro' : 'fuel ' + Math.round(race.fuel) + '%', p.boost ? '#ff2bd6' : '#3dff8a');
+    }
   } else {
-    tx = pd > p.sd + FUEL.PIT_OUT - 55 ? LANES[3] : FUEL.X_FAST;
-    const top = pd < p.sd + FUEL.PIT_OUT - 40 ? FUEL.LIMIT : P.maxSpeed;
-    player.speed = Math.min(top, player.speed + P.accel * 1.1 * dt);
-    if (pd > p.sd + FUEL.PIT_OUT && Math.abs(player.x - LANES[3]) < 0.4) { race.pit = null; player.vx = 0; player.steer = 0; }
+    tx = pd > p.sd + FUEL.PIT_OUT - 55 ? LANES[3] : FUEL.X_BAY;
+    const top = p.boost || pd > p.sd + FUEL.PIT_OUT - 40 ? P.maxSpeed : FUEL.LIMIT;
+    player.speed = Math.min(top, player.speed + P.accel * (p.boost ? 2.6 : 1.1) * dt);
+    if (pd > p.sd + FUEL.PIT_OUT && Math.abs(player.x - LANES[3]) < 0.4) { race.pit = null; player.vx = 0; player.steer = 0; player.invuln = Math.max(player.invuln, 1.2); } // incorporación sin golpes
   }
-  player.x = damp(player.x, tx, 2.4, dt);
-  player.vx = (player.x - prevX) / Math.max(dt, 1e-4); player.steer = clamp((tx - player.x) * 0.4, -1, 1);
-  player.nitroOn = false; player.nitro = Math.min(100, player.nitro + P.regen * dt);
+  if (tx !== null) { player.x = damp(player.x, tx, 2.4, dt); player.steer = clamp((tx - player.x) * 0.4, -1, 1); }
+  player.vx = (player.x - prevX) / Math.max(dt, 1e-4);
+  player.nitro = Math.min(100, player.nitro + P.regen * dt);
   const d = player.speed * dt; run.dist += d; run.time += dt;
   if (player.invuln > 0) player.invuln -= dt;
 }
@@ -9754,14 +9803,27 @@ function fuelHUD() {
   setText('rh-fuelp', Math.round(f) + '%');
   const lvl = f < FUEL.LOW ? 'low' : f < 50 ? 'mid' : 'ok';
   if (hudCache.fl !== lvl) { hudCache.fl = lvl; $('racehud').dataset.fuel = lvl; }
-  const k = nextStationK(), left = stationD(k) - player_d();
+  const k = nextStationK(), left = stationD(k) - FUEL.PIT_IN - player_d();
   let need = 'TOP 3 AT THE CHECKPOINT';
   if (race.pit) need = 'PIT STOP';
   else if (k < RACE.STAGES && left > 0 && left < 1500) need = `⛽ FUEL STOP ${Math.round(left / 50) * 50} M · KEEP RIGHT`;
+  else if (k < RACE.STAGES && left <= 0 && left > 30 - FUEL.PIT_IN && race.fuel < 92) need = '⛽ STEER RIGHT TO ENTER ›››';
   setText('rh-need', need);
-  const on = !!race.pit && race.pit.ph !== 'out';
-  if (hudCache.pit !== on) { hudCache.pit = on; $('pitfx').classList.toggle('on', on); }
-  if (on) { setStyle('pf-fill', 'width', (race.pit.ph === 'fill' ? clamp(race.pit.t / FUEL.PIT_T, 0, 1) * 100 : 0).toFixed(0) + '%'); setText('pf-sub', race.pit.ph === 'fill' ? 'RIVALS ARE PASSING · P' + race.pos : 'PIT LANE · LIMITER ON'); }
+  const p = race.pit, ph = p && race.pitK === p.k && p.ph !== 'out' ? p.ph : '';
+  if (hudCache.pit !== ph) { hudCache.pit = ph; $('pitfx').classList.toggle('on', !!ph); $('pitfx').dataset.ph = ph; document.body.classList.toggle('pit-brake', !!ph); }
+  if (!ph) return;
+  const btn = document.body.classList.contains('touch') ? 'BRAKE' : '↓ / S';
+  if (ph === 'in') {
+    const l = p.bay - player_d(), stop = player.speed * player.speed / 52;
+    setStyle('pf-fill', 'width', clamp((70 - l) / 84 * 100, 0, 100).toFixed(1) + '%');
+    setText('pf-t', p.over ? 'TOO FAR' : l > 5 && player.speed < 2 ? 'MOVE UP' : l < stop + 9 ? 'BRAKE!' : 'PIT LANE');
+    setText('pf-sub', l > 5 && player.speed < 2 ? 'RELEASE ' + btn : 'STOP IN THE GREEN · ' + btn);
+  } else {
+    setStyle('pf-fill', 'width', race.fuel.toFixed(1) + '%');
+    setText('pf-t', input.brake || p.auto ? (FUEL.BANDS.some(([a, b]) => race.fuel >= a && race.fuel <= b) ? 'RELEASE!' : 'REFUELING') : 'HOLD ' + btn);
+    const km = (k + 1 < RACE.STAGES ? stationD(k + 1) : RACE.STAGES * RACE.STAGE_LEN) - player_d();
+    setText('pf-sub', (race.fuel / FUEL.PER_M / 1000).toFixed(1) + ' KM OF FUEL · ' + (k + 1 < RACE.STAGES ? 'NEXT STOP ' : 'FINISH ') + (km / 1000).toFixed(1) + ' KM');
+  }
 }
 function fuelFx() {
   if (!race.active) return;
@@ -9769,7 +9831,7 @@ function fuelFx() {
   if (race.stZ != null) {
     const z = race.stZ, n = todState.night;
     for (let k = FUEL.BAY0 - 4; k < FUEL.P_BAY + 6; k += 12) if (z - k < -6) glow.add(12.9, 8.1, z - k, 3.5, 1, 0.95, 0.8, 0.2 + 0.4 * n);
-    if (z - FUEL.BAY0 + 13 < -10) glow.add(12.9, 10.3, z - FUEL.BAY0 + 13, 9, 1, 0.3, 0.85, 0.5);
+    if (z - 2.7 < -10) glow.add(13.6, 10.9, z - 2.7, 12, 1, 0.3, 0.85, 0.5);
   }
 }
 /* las zonas (túneles, puentes, obras) no se solapan con gasolineras ni checkpoints */
